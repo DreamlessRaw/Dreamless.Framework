@@ -3,6 +3,9 @@ using System.Text.Json.Serialization;
 using Dreamless.Infrastructure;
 using Dreamless.Infrastructure.Identity;
 using Dreamless.Infrastructure.Realtime;
+using Dreamless.WebApi.Jobs;
+using Hangfire;
+using Hangfire.SqlServer;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -59,6 +62,16 @@ builder.Services.AddControllers().AddJsonOptions(options =>
 {
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
+var hangfireConnection = Environment.GetEnvironmentVariable("DREAMLESS_CONNECTION")
+    ?? builder.Configuration.GetConnectionString("Default")
+    ?? throw new InvalidOperationException("缺少 ConnectionStrings:Default");
+builder.Services.AddHangfire(config => config
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UseSqlServerStorage(hangfireConnection, new SqlServerStorageOptions { PrepareSchemaIfNecessary = true }));
+builder.Services.AddHangfireServer();
+builder.Services.AddTransient<LogHeartbeatJob>();
 builder.Services.AddOpenApi();
 builder.Services.AddCors(options =>
 {
@@ -78,6 +91,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("frontend");
+app.UseMiddleware<Dreamless.WebApi.Middleware.AuditLogMiddleware>();
 app.UseMiddleware<Dreamless.WebApi.Middleware.ExceptionMiddleware>();
 app.Use(async (context, next) =>
 {
@@ -87,6 +101,15 @@ app.Use(async (context, next) =>
 });
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseHangfireDashboard("/hangfire", new DashboardOptions { Authorization = [new HangfireDashboardAuthorization()] });
+using (var scope = app.Services.CreateScope())
+{
+    scope.ServiceProvider.GetRequiredService<IRecurringJobManager>().AddOrUpdate<LogHeartbeatJob>(
+        "log-heartbeat",
+        job => job.Run(),
+        Cron.MinuteInterval(5),
+        new RecurringJobOptions { TimeZone = TimeZoneInfo.Local });
+}
 app.MapControllers();
 app.MapHub<NotifyHub>("/hubs/notify");
 app.Run();

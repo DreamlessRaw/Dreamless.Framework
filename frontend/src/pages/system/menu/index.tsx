@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import AdminTable, { type AdminTableRef } from '@/components/AdminTable';
-import SchemaFields from '@/components/SchemaFields';
+import SchemaFields, { FormCol, wideModal } from '@/components/SchemaFields';
 
 type Menu = { id: number; name: string; children?: Menu[] };
 
@@ -53,8 +53,9 @@ export default function MenuPage() {
       <ModalForm
         title={copying ? t('common.copy') : current?.id ? t('common.edit') : t('common.create')}
         open={open}
+        width={wideModal.width}
         initialValues={current ?? { type: 'Menu', status: 'Enabled', visible: true, parentId: 0, sort: 0 }}
-        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false) }}
+        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false), styles: { body: wideModal.bodyStyle } }}
         onFinish={async (values) => {
           if (current?.id && !copying) await api.put(`/menus/${current.id}`, values);
           else await api.post('/menus', values);
@@ -65,8 +66,17 @@ export default function MenuPage() {
         }}
       >
         {copying && <p className="menu-copy-hint">{t('menu.copyHint')}</p>}
-        <ProFormTreeSelect name="parentId" label="Parent" fieldProps={{ treeData: [{ id: 0, name: '—', children: tree }], fieldNames: { label: 'name', value: 'id', children: 'children' } }} />
-        <SchemaFields pageCode="system:menu" />
+        <SchemaFields
+          pageCode="system:menu"
+          extras={[{
+            after: 'name',
+            node: (
+              <FormCol key="parentId">
+                <ProFormTreeSelect name="parentId" label="Parent" fieldProps={{ treeData: [{ id: 0, name: '—', children: tree }], fieldNames: { label: 'name', value: 'id', children: 'children' }, style: { width: '100%' } }} />
+              </FormCol>
+            ),
+          }]}
+        />
       </ModalForm>
     </>
   );

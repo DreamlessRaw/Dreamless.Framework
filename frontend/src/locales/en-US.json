@@ -71,8 +71,10 @@
   },
   "user": { "password": "Initial password", "resetPassword": "Reset password", "roles": "Roles" },
   "position": { "title": "Positions" },
+  "log": { "title": "Operation logs", "detail": "Detail", "request": "Request", "response": "Response", "recording": "On", "recordingOn": "Logging is on", "recordingOff": "Logging is off", "closed": "Off" },
+  "dict": { "title": "Dictionaries", "data": "Items", "items": "Items", "pick": "Select a dictionary on the left" },
   "menu": { "copyHint": "This creates a new menu. The code must be unique. Change the permission and name, for example add to audit." },
-  "role": { "basic": "Basic", "menus": "Menus", "scope": "Data scope", "fields": "Fields", "view": "View", "edit": "Edit", "export": "Export" },
+  "role": { "basic": "Basic", "menus": "Menus", "scope": "Data scope", "fields": "Fields", "view": "View", "edit": "Edit", "export": "Export", "level": "Level", "levelHint": "A smaller number is a higher level. You cannot assign a role above your own level, or raise a role above it." },
   "codegen": {
     "table": "Table",
     "configure": "Configure",

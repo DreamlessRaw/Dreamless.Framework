@@ -1,10 +1,12 @@
 import {
   ApartmentOutlined,
   BellOutlined,
+  BookOutlined,
   AppstoreOutlined,
   BankOutlined,
   CodeOutlined,
   DashboardOutlined,
+  FileTextOutlined,
   IdcardOutlined,
   MenuOutlined,
   SafetyOutlined,
@@ -18,6 +20,7 @@ import type { ReactNode } from 'react';
 
 const icons: Record<string, ReactNode> = {
   DashboardOutlined: <DashboardOutlined />,
+  FileTextOutlined: <FileTextOutlined />,
   IdcardOutlined: <IdcardOutlined />,
   SettingOutlined: <SettingOutlined />,
   BankOutlined: <BankOutlined />,
@@ -31,6 +34,7 @@ const icons: Record<string, ReactNode> = {
   TableOutlined: <TableOutlined />,
   AppstoreOutlined: <AppstoreOutlined />,
   BellOutlined: <BellOutlined />,
+  BookOutlined: <BookOutlined />,
 };
 
 export function iconOf(name?: string) {

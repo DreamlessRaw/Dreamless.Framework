@@ -157,6 +157,7 @@ public sealed class CodeGenService(
     private async Task UpsertConfiguredField(GenPlan plan, GenProp prop, int sort, bool defaultVisible, bool canEdit)
     {
         var key = $"field.{plan.PageCode.Replace(':', '.')}.{prop.Camel}";
+        var requiredCode = prop.Name.Equals("Code", StringComparison.OrdinalIgnoreCase);
         await UpsertText(key, prop.Display, prop.Name);
         var field = await db.Queryable<SysField>().FirstAsync(f => f.PageCode == plan.PageCode && f.FieldName == prop.Camel);
         if (field == null)
@@ -169,6 +170,7 @@ public sealed class CodeGenService(
                 I18nKey = key,
                 ValueType = prop.ValueType,
                 Sort = sort,
+                LockVisible = requiredCode,
                 DefaultVisible = defaultVisible,
                 DictCode = prop.DictCode,
                 OptionJson = prop.OptionJson,
@@ -199,6 +201,12 @@ public sealed class CodeGenService(
         field.RelationTable = prop.RelationTable;
         field.RelationValue = prop.RelationValue;
         field.RelationLabel = prop.RelationLabel;
+        field.Sort = sort;
+        if (requiredCode)
+        {
+            field.LockVisible = true;
+        }
+
         await db.Updateable(field).UpdateColumns(f => new
         {
             f.DisplayName,
@@ -207,7 +215,9 @@ public sealed class CodeGenService(
             f.OptionJson,
             f.RelationTable,
             f.RelationValue,
-            f.RelationLabel
+            f.RelationLabel,
+            f.Sort,
+            f.LockVisible
         }).ExecuteCommandAsync();
     }
 
@@ -321,6 +331,19 @@ public sealed class CodeGenService(
         if (props.Count == 0)
         {
             throw new BusinessException("没有可生成的业务字段");
+        }
+
+        var codeIndex = props.FindIndex(prop => prop.Name.Equals("Code", StringComparison.OrdinalIgnoreCase));
+        if (codeIndex >= 0)
+        {
+            var code = props[codeIndex];
+            if (code.Nullable)
+            {
+                warnings.Add("Code 列在数据库里允许为空，生成时已改为必填，并排在字段最前面。");
+            }
+
+            props.RemoveAt(codeIndex);
+            props.Insert(0, code with { Nullable = false, CsType = "string" });
         }
 
         GenProp? dept = null;
@@ -491,7 +514,7 @@ public sealed class CodeGenService(
 
         if (!string.IsNullOrWhiteSpace(config.DictCode))
         {
-            if (!KnownDicts.Contains(config.DictCode))
+            if (!KnownDicts.Contains(config.DictCode) && !db.Queryable<SysDictType>().Any(t => t.Code == config.DictCode))
             {
                 throw new BusinessException($"字段 {column.Name} 的字典不存在");
             }

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import AdminTable, { type AdminTableRef } from '@/components/AdminTable';
-import SchemaFields from '@/components/SchemaFields';
+import SchemaFields, { wideModal } from '@/components/SchemaFields';
 import type { ColumnMeta } from '@/components/columns';
 
 type Dept = { id: number; name: string; children?: Dept[] };
@@ -41,8 +41,9 @@ export default function DeptPage() {
       <ModalForm
         title={current ? t('common.edit') : t('common.create')}
         open={open}
+        width={wideModal.width}
         initialValues={current ?? { status: 'Enabled', parentId: 0, sort: 0 }}
-        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false) }}
+        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false), styles: { body: wideModal.bodyStyle } }}
         onFinish={async (values) => {
           if (current?.id) await api.put(`/depts/${current.id}`, values);
           else await api.post('/depts', values);
@@ -60,7 +61,7 @@ export default function DeptPage() {
             <ProFormTreeSelect
               name="parentId"
               label={column.label}
-              fieldProps={{ treeData: [{ id: 0, name: '—', children: tree }], fieldNames: { label: 'name', value: 'id', children: 'children' }, allowClear: true }}
+              fieldProps={{ treeData: [{ id: 0, name: '—', children: tree }], fieldNames: { label: 'name', value: 'id', children: 'children' }, allowClear: true, style: { width: '100%' } }}
             />
           ) }}
         />

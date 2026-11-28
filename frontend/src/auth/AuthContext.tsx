@@ -22,6 +22,7 @@ export type Profile = {
   deptName?: string;
   avatar?: string;
   isHostAdmin: boolean;
+  roleLevel?: number;
   permissions: string[];
   menus: MenuNode[];
 };

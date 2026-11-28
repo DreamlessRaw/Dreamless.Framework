@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import AdminTable, { type AdminTableRef } from '@/components/AdminTable';
-import SchemaFields from '@/components/SchemaFields';
+import SchemaFields, { wideModal } from '@/components/SchemaFields';
 
 export default function PositionPage() {
   const { t } = useTranslation();
@@ -30,8 +30,9 @@ export default function PositionPage() {
       <ModalForm
         title={current ? t('common.edit') : t('common.create')}
         open={open}
+        width={wideModal.width}
         initialValues={current ?? { status: 'Enabled', sort: 0 }}
-        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false) }}
+        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false), styles: { body: wideModal.bodyStyle } }}
         onFinish={async (values) => {
           if (current?.id) await api.put(`/positions/${current.id}`, values);
           else await api.post('/positions', values);

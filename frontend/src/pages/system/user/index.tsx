@@ -4,19 +4,22 @@ import { App, Avatar, Button, Form, Upload } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
+import { useAuth } from '@/auth/AuthContext';
 import AdminTable, { type AdminTableRef } from '@/components/AdminTable';
-import SchemaFields from '@/components/SchemaFields';
+import SchemaFields, { FormCol, wideModal } from '@/components/SchemaFields';
 import type { ColumnMeta } from '@/components/columns';
 
 export default function UserPage() {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const { profile } = useAuth();
+  const roleFloor = profile?.isHostAdmin ? 1 : (profile?.roleLevel ?? 999);
   const actionRef = useRef<AdminTableRef>(null);
   const [open, setOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [current, setCurrent] = useState<Record<string, unknown>>();
   const [depts, setDepts] = useState<{ id: number; name: string; children?: unknown[] }[]>([]);
-  const [roles, setRoles] = useState<{ id: number; name: string }[]>([]);
+  const [roles, setRoles] = useState<{ id: number; name: string; level: number }[]>([]);
   const [positions, setPositions] = useState<{ id: number; name: string }[]>([]);
   useEffect(() => {
     void api.get('/depts/tree').then((response) => setDepts(response.data));
@@ -41,8 +44,9 @@ export default function UserPage() {
       <ModalForm
         title={current ? t('common.edit') : t('common.create')}
         open={open}
+        width={wideModal.width}
         initialValues={current ?? { status: 'Enabled' }}
-        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false) }}
+        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false), styles: { body: wideModal.bodyStyle } }}
         submitter={{
           render: (_, dom) => current ? [<Button key="reset" onClick={() => setPasswordOpen(true)}>{t('user.resetPassword')}</Button>, ...dom] : dom,
         }}
@@ -55,13 +59,22 @@ export default function UserPage() {
           return true;
         }}
       >
-        {!current && <ProFormText.Password name="password" label={t('user.password')} rules={[{ required: true, min: 6 }]} />}
         <SchemaFields
           pageCode="system:user"
           skip={['createTime', 'deptName', 'positionName']}
+          leading={!current ? (
+            <FormCol>
+              <ProFormText.Password name="password" label={t('user.password')} rules={[{ required: true, min: 6 }]} />
+            </FormCol>
+          ) : undefined}
+          trailing={(
+            <FormCol wide>
+              <ProFormSelect name="roleIds" label={t('user.roles')} mode="multiple" options={roles.map((role) => ({ label: `${role.name} · ${t('role.level')} ${role.level}`, value: role.id, disabled: role.level < roleFloor }))} />
+            </FormCol>
+          )}
           renderers={{
             deptId: (column: ColumnMeta) => (
-              <ProFormTreeSelect name="deptId" label={column.label} disabled={!column.canEdit} fieldProps={{ treeData: depts as never, fieldNames: { label: 'name', value: 'id', children: 'children' }, allowClear: true }} />
+              <ProFormTreeSelect name="deptId" label={column.label} disabled={!column.canEdit} fieldProps={{ treeData: depts as never, fieldNames: { label: 'name', value: 'id', children: 'children' }, allowClear: true, style: { width: '100%' } }} />
             ),
             positionId: (column: ColumnMeta) => (
               <ProFormSelect name="positionId" label={column.label} disabled={!column.canEdit} options={positions.map((item) => ({ label: item.name, value: item.id }))} />
@@ -69,7 +82,6 @@ export default function UserPage() {
             avatar: (column: ColumnMeta) => <AvatarField column={column} />,
           }}
         />
-        <ProFormSelect name="roleIds" label={t('user.roles')} mode="multiple" options={roles.map((role) => ({ label: role.name, value: role.id }))} />
       </ModalForm>
       <ModalForm
         title={t('user.resetPassword')}

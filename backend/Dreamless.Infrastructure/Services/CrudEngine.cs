@@ -46,6 +46,7 @@ public sealed class CrudEngine(
             tenant.TenantId = current.TenantId;
         }
 
+        await EnsureCode(entity);
         return await db.Insertable(entity).ExecuteReturnBigIdentityAsync();
     }
 
@@ -54,7 +55,17 @@ public sealed class CrudEngine(
         var entity = await (await Filtered<TEntity>(null)).FirstAsync(x => x.Id == id)
             ?? throw new BusinessException(await l10n.T("error.notFound", "数据不存在"), 404);
         fields.CopyEditable(dto, entity, await fields.GetAsync(pageCode));
+        await EnsureCode(entity);
         await db.Updateable(entity).ExecuteCommandAsync();
+    }
+
+    private async Task EnsureCode<TEntity>(TEntity entity)
+    {
+        var property = entity?.GetType().GetProperty("Code");
+        if (property?.PropertyType == typeof(string) && string.IsNullOrWhiteSpace(property.GetValue(entity) as string))
+        {
+            throw new BusinessException(await l10n.T("error.code.required", "编码不能为空"));
+        }
     }
 
     public async Task DeleteAsync<TEntity>(long id) where TEntity : BaseEntity, new()

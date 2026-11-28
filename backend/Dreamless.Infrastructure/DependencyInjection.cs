@@ -1,5 +1,6 @@
 using Dreamless.Infrastructure.CodeGen;
 using Dreamless.Infrastructure.Identity;
+using Dreamless.Infrastructure.Logging;
 using Dreamless.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +13,9 @@ public static class DependencyInjection
     {
         services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
         services.Configure<CodeGenOptions>(configuration.GetSection("CodeGen"));
+        services.Configure<LogOptions>(configuration.GetSection("Log"));
+        services.AddSingleton<LogDatabase>();
+        services.AddScoped<ILogStore, LogStore>();
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
         services.AddScoped<ICurrentUser, CurrentUser>();
@@ -39,5 +43,6 @@ public static class DependencyInjection
         using var scope = services.CreateScope();
         var seeder = scope.ServiceProvider.GetRequiredService<DbSeeder>();
         await seeder.SeedAsync();
+        _ = scope.ServiceProvider.GetRequiredService<LogDatabase>();
     }
 }

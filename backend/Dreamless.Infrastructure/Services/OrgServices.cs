@@ -122,9 +122,30 @@ public sealed class AuthService(
             DeptName = deptName,
             Avatar = user.Avatar,
             IsHostAdmin = user.IsHostAdmin,
+            RoleLevel = await OwnRoleLevel(user),
             Permissions = (await permissions.GetCodesAsync(user.Id, user.IsHostAdmin)).OrderBy(x => x).ToList(),
             Menus = await menus.ProfileTreeAsync(user.Id, user.IsHostAdmin)
         };
+    }
+
+    private async Task<int> OwnRoleLevel(SysUser user)
+    {
+        if (user.IsHostAdmin)
+        {
+            return 1;
+        }
+
+        var roleIds = await db.Queryable<SysUserRole>().Where(x => x.UserId == user.Id).Select(x => x.RoleId).ToListAsync();
+        if (roleIds.Count == 0)
+        {
+            return 1000;
+        }
+
+        var levels = await db.Queryable<SysRole>()
+            .Where(r => roleIds.Contains(r.Id) && r.Status == CommonStatus.Enabled)
+            .Select(r => r.Level)
+            .ToListAsync();
+        return levels.Count == 0 ? 1000 : levels.Min();
     }
 
     private static void EnsurePassword(string? password)
@@ -308,6 +329,11 @@ public sealed class TenantService(ISqlSugarClient db, ICurrentUser current, IExc
 
     private async Task EnsureCode(string code, long id)
     {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            throw new BusinessException(await l10n.T("error.tenant.code", "租户编码不能为空"));
+        }
+
         if (await db.Queryable<SysTenant>().AnyAsync(t => t.Code == code && t.Id != id))
         {
             throw new BusinessException(await l10n.T("error.tenant.exists", "租户编码已存在"));
@@ -496,6 +522,11 @@ public sealed class DeptService(ISqlSugarClient db, ICurrentUser current, IDataS
 
     private async Task EnsureCode(string code, long id)
     {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            throw new BusinessException(await l10n.T("error.dept.code", "部门编码不能为空"));
+        }
+
         if (await db.Queryable<SysDept>().AnyAsync(d => d.Code == code && d.Id != id))
         {
             throw new BusinessException(await l10n.T("error.dept.exists", "部门编码已存在"));

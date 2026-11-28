@@ -186,6 +186,11 @@ public sealed class MenuService(ISqlSugarClient db, ILocalizationService l10n, I
 
     private async Task EnsureCode(string code, long id)
     {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            throw new BusinessException(await l10n.T("error.menu.code", "菜单编码不能为空"));
+        }
+
         if (await db.Queryable<SysMenu>().AnyAsync(m => m.Code == code && m.Id != id))
         {
             throw new BusinessException(await l10n.T("error.menu.exists", "菜单编码已存在"));

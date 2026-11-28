@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import AdminTable, { type AdminTableRef } from '@/components/AdminTable';
-import SchemaFields from '@/components/SchemaFields';
+import SchemaFields, { wideModal } from '@/components/SchemaFields';
 
 export default function I18nPage() {
   const { t } = useTranslation();
@@ -30,8 +30,9 @@ export default function I18nPage() {
       <ModalForm
         title={current ? t('common.edit') : t('common.create')}
         open={open}
+        width={wideModal.width}
         initialValues={current ?? { culture: 'zh-CN' }}
-        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false) }}
+        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false), styles: { body: wideModal.bodyStyle } }}
         onFinish={async (values) => {
           if (current?.id) await api.put(`/i18n/${current.id}`, values);
           else await api.post('/i18n', values);

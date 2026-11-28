@@ -297,6 +297,12 @@ public sealed class MetaService(ISqlSugarClient db, ICurrentUser current, IField
 
     private async Task<List<OptionDto>> OptionsAsync(string? dict)
     {
+        var custom = await CustomDictAsync(dict);
+        if (custom != null)
+        {
+            return custom;
+        }
+
         return dict switch
         {
             "status" =>
@@ -311,6 +317,12 @@ public sealed class MetaService(ISqlSugarClient db, ICurrentUser current, IField
                 new OptionDto { Value = nameof(DataScope.Dept), Label = await l10n.T("dict.scope.dept", "本部门") },
                 new OptionDto { Value = nameof(DataScope.Self), Label = await l10n.T("dict.scope.self", "仅本人") },
                 new OptionDto { Value = nameof(DataScope.Custom), Label = await l10n.T("dict.scope.custom", "自定义") }
+            ],
+            "logCategory" =>
+            [
+                new OptionDto { Value = "Login", Label = await l10n.T("dict.log.login", "登录") },
+                new OptionDto { Value = "Operation", Label = await l10n.T("dict.log.operation", "操作") },
+                new OptionDto { Value = "Exception", Label = await l10n.T("dict.log.exception", "异常") }
             ],
             "menuType" =>
             [
@@ -331,6 +343,27 @@ public sealed class MetaService(ISqlSugarClient db, ICurrentUser current, IField
             ],
             _ => []
         };
+    }
+
+    private async Task<List<OptionDto>?> CustomDictAsync(string? dict)
+    {
+        if (string.IsNullOrWhiteSpace(dict))
+        {
+            return null;
+        }
+
+        var type = await db.Queryable<SysDictType>().FirstAsync(t => t.Code == dict && t.Status == CommonStatus.Enabled);
+        if (type == null)
+        {
+            return null;
+        }
+
+        var rows = await db.Queryable<SysDictData>()
+            .Where(d => d.DictTypeId == type.Id && d.Status == CommonStatus.Enabled)
+            .OrderBy(d => d.Sort)
+            .OrderBy(d => d.Id)
+            .ToListAsync();
+        return rows.Select(d => new OptionDto { Value = d.Value, Label = d.Label }).ToList();
     }
 }
 

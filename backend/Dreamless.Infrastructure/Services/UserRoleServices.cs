@@ -52,7 +52,8 @@ public sealed class UserService(
         var entity = new SysUser { TenantId = current.TenantId, Status = CommonStatus.Enabled };
         await Copy(dto, entity);
         entity.UserName = dto.UserName.Trim();
-        entity.NickName = string.IsNullOrWhiteSpace(entity.NickName) ? dto.NickName.Trim() : entity.NickName;
+        await EnsureNickName(dto.NickName);
+        entity.NickName = dto.NickName.Trim();
         entity.PasswordHash = passwords.Hash(entity, dto.Password!);
         var id = await db.Insertable(entity).ExecuteReturnBigIdentityAsync();
         await SaveRoles(id, dto.RoleIds);
@@ -69,6 +70,7 @@ public sealed class UserService(
         }
 
         await EnsureUserName(dto.UserName, id);
+        await EnsureNickName(dto.NickName);
         await EnsureDept(dto.DeptId);
         await EnsurePosition(dto.PositionId);
         await Copy(dto, entity);
@@ -78,6 +80,7 @@ public sealed class UserService(
             entity.PasswordHash = passwords.Hash(entity, dto.Password);
         }
 
+        entity.NickName = dto.NickName.Trim();
         await db.Updateable(entity).ExecuteCommandAsync();
         await SaveRoles(id, dto.RoleIds);
         permissions.Invalidate();
@@ -302,16 +305,59 @@ public sealed class UserService(
         entity.TenantId = current.TenantId;
     }
 
+    private async Task EnsureNickName(string? nickName)
+    {
+        if (string.IsNullOrWhiteSpace(nickName))
+        {
+            throw new BusinessException(await l10n.T("error.user.name", "姓名不能为空"));
+        }
+    }
+
+    private async Task<int> OwnRoleLevel()
+    {
+        if (current.IsHostAdmin)
+        {
+            return 1;
+        }
+
+        var roleIds = await db.Queryable<SysUserRole>().Where(x => x.UserId == current.UserId).Select(x => x.RoleId).ToListAsync();
+        if (roleIds.Count == 0)
+        {
+            return 1000;
+        }
+
+        var levels = await db.Queryable<SysRole>()
+            .Where(r => roleIds.Contains(r.Id) && r.Status == CommonStatus.Enabled)
+            .Select(r => r.Level)
+            .ToListAsync();
+        return levels.Count == 0 ? 1000 : levels.Min();
+    }
+
     private async Task SaveRoles(long userId, List<long> roleIds)
     {
         var distinct = roleIds.Distinct().ToList();
-        if (distinct.Count > 0)
+        var selected = distinct.Count == 0
+            ? []
+            : await db.Queryable<SysRole>().Where(r => distinct.Contains(r.Id)).ToListAsync();
+        if (selected.Count != distinct.Count)
         {
-            var count = await db.Queryable<SysRole>().Where(r => distinct.Contains(r.Id)).CountAsync();
-            if (count != distinct.Count)
-            {
-                throw new BusinessException(await l10n.T("error.role.missing", "角色不存在"));
-            }
+            throw new BusinessException(await l10n.T("error.role.missing", "角色不存在"));
+        }
+
+        var ceiling = await OwnRoleLevel();
+        var ownedIds = await db.Queryable<SysUserRole>().Where(x => x.UserId == userId).Select(x => x.RoleId).ToListAsync();
+        var owned = ownedIds.Count == 0
+            ? []
+            : await db.Queryable<SysRole>().Where(r => ownedIds.Contains(r.Id)).ToListAsync();
+        var protectedIds = owned.Where(r => r.Level < ceiling).Select(r => r.Id).ToHashSet();
+        if (selected.Any(r => r.Level < ceiling && !protectedIds.Contains(r.Id)))
+        {
+            throw new BusinessException(await l10n.T("error.role.level.grant", "不能把用户设为比自己等级更高的角色"));
+        }
+
+        if (protectedIds.Any(id => !distinct.Contains(id)))
+        {
+            throw new BusinessException(await l10n.T("error.role.level.keep", "不能取消用户已有的更高等级角色"));
         }
 
         await db.Deleteable<SysUserRole>().Where(x => x.UserId == userId).ExecuteCommandAsync();
@@ -472,8 +518,10 @@ public sealed class RoleService(
     public async Task<long> CreateAsync(RoleSaveDto dto)
     {
         await EnsureCode(dto.Code, 0);
+        await EnsureLevel(null, dto.Level);
         var entity = new SysRole { TenantId = current.TenantId };
         await Copy(dto, entity);
+        entity.Level = dto.Level;
         var id = await db.Insertable(entity).ExecuteReturnBigIdentityAsync();
         await SaveGrants(id, dto);
         return id;
@@ -488,7 +536,9 @@ public sealed class RoleService(
         }
 
         await EnsureCode(dto.Code, id);
+        await EnsureLevel(entity, dto.Level);
         await Copy(dto, entity);
+        entity.Level = dto.Level;
         await db.Updateable(entity).ExecuteCommandAsync();
         await SaveGrants(id, dto);
     }
@@ -496,6 +546,7 @@ public sealed class RoleService(
     public async Task DeleteAsync(long id)
     {
         var entity = await db.Queryable<SysRole>().FirstAsync(r => r.Id == id) ?? throw await NotFound();
+        await EnsureLevel(entity, entity.Level);
         if (entity.Code is "SuperAdmin" or "Clerk")
         {
             throw new BusinessException(await l10n.T("error.role.protected", "内置角色不能删除"));
@@ -544,6 +595,7 @@ public sealed class RoleService(
                 DataScope = ValueParser.Scope(row.DataScope),
                 Status = ValueParser.Status(row.Status),
                 Remark = row.Remark,
+                Level = row.Level is < 1 or > 999 ? 10 : row.Level,
                 MenuIds = existing == null ? [] : await db.Queryable<SysRoleMenu>().Where(x => x.RoleId == existing.Id).Select(x => x.MenuId).ToListAsync(),
                 DeptIds = existing == null ? [] : await db.Queryable<SysRoleDept>().Where(x => x.RoleId == existing.Id).Select(x => x.DeptId).ToListAsync(),
                 Fields = existing == null ? [] : await db.Queryable<SysRoleField>().Where(x => x.RoleId == existing.Id)
@@ -622,6 +674,7 @@ public sealed class RoleService(
         Name = row.Name,
         Code = row.Code,
         Sort = row.Sort,
+        Level = row.Level,
         DataScope = row.DataScope,
         Status = row.Status,
         Remark = row.Remark
@@ -629,10 +682,53 @@ public sealed class RoleService(
 
     private async Task EnsureCode(string code, long id)
     {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            throw new BusinessException(await l10n.T("error.role.code", "角色编码不能为空"));
+        }
+
         if (await db.Queryable<SysRole>().AnyAsync(r => r.Code == code && r.Id != id))
         {
             throw new BusinessException(await l10n.T("error.role.exists", "角色编码已存在"));
         }
+    }
+
+    private async Task EnsureLevel(SysRole? entity, int level)
+    {
+        if (entity != null && entity.Level < await OwnRoleLevel())
+        {
+            throw new BusinessException(await l10n.T("error.role.level.touch", "不能修改比自己等级更高的角色"));
+        }
+
+        if (level is < 1 or > 999)
+        {
+            throw new BusinessException(await l10n.T("error.role.level", "角色等级需要在 1 到 999 之间"));
+        }
+
+        if (level < await OwnRoleLevel())
+        {
+            throw new BusinessException(await l10n.T("error.role.level.high", "不能把角色等级设得比自己更高"));
+        }
+    }
+
+    private async Task<int> OwnRoleLevel()
+    {
+        if (current.IsHostAdmin)
+        {
+            return 1;
+        }
+
+        var roleIds = await db.Queryable<SysUserRole>().Where(x => x.UserId == current.UserId).Select(x => x.RoleId).ToListAsync();
+        if (roleIds.Count == 0)
+        {
+            return 1000;
+        }
+
+        var levels = await db.Queryable<SysRole>()
+            .Where(r => roleIds.Contains(r.Id) && r.Status == CommonStatus.Enabled)
+            .Select(r => r.Level)
+            .ToListAsync();
+        return levels.Count == 0 ? 1000 : levels.Min();
     }
 
     private async Task<BusinessException> NotFound() => new(await l10n.T("error.notFound", "数据不存在"), 404);

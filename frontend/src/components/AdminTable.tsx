@@ -1,7 +1,7 @@
 import { CaretDownOutlined, CaretUpOutlined } from '@ant-design/icons';
 import { DrawerForm, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components';
 import { App, Button, InputNumber, Popconfirm, Select, Space, Switch, Upload } from 'antd';
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
@@ -21,7 +21,7 @@ export type TableAction = {
 
 type Props = {
   pageCode: string;
-  headerTitle?: string;
+  headerTitle?: ReactNode;
   request: (params: Record<string, unknown>) => Promise<{ items: unknown[]; total: number }>;
   permissions?: { create?: string; edit?: string; delete?: string; import?: string; export?: string };
   importUrl?: string;
@@ -34,6 +34,8 @@ type Props = {
   pagination?: false;
   rowKey?: string;
   actionRef?: Ref<AdminTableRef>;
+  onRowClick?: (row: Record<string, unknown>) => void;
+  activeRowKey?: string | number;
 };
 
 const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, ref) {
@@ -154,6 +156,15 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
         scroll={{ x: 'max-content' }}
         dateFormatter="string"
         pagination={props.pagination === false ? false : { defaultPageSize: 20 }}
+        rowClassName={(row) => props.activeRowKey != null && row.id === props.activeRowKey ? 'row-active' : ''}
+        onRow={props.onRowClick ? (row) => ({
+          style: { cursor: 'pointer' },
+          onClick: (event) => {
+            const target = event.target as HTMLElement;
+            if (target.closest('a,button,.ant-popover,.ant-popconfirm')) return;
+            props.onRowClick?.(row);
+          },
+        }) : undefined}
         request={async (params) => {
           const { current, pageSize, keyword, ...rest } = params;
           const filters = collectFilters(rest);

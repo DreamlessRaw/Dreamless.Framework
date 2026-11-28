@@ -4,7 +4,9 @@ import type { DataNode } from 'antd/es/tree';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
+import { useAuth } from '@/auth/AuthContext';
 import AdminTable, { type AdminTableRef } from '@/components/AdminTable';
+import { FormCol, FormGrid, wideModal } from '@/components/SchemaFields';
 
 type FieldPage = { pageCode: string; pageName: string; fields: { id: number; field: string; label: string }[] };
 type Grant = { fieldId: number; canView: boolean; canEdit: boolean; canExport: boolean };
@@ -16,6 +18,8 @@ const scopes = ['All', 'DeptAndChild', 'Dept', 'Self', 'Custom'];
 export default function RolePage() {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const { profile } = useAuth();
+  const levelMin = profile?.isHostAdmin ? 1 : Math.min(999, Math.max(1, profile?.roleLevel ?? 999));
   const actionRef = useRef<AdminTableRef>(null);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<Record<string, unknown>>();
@@ -79,9 +83,9 @@ export default function RolePage() {
       <ModalForm
         title={current ? t('common.edit') : t('common.create')}
         open={open}
-        width={920}
-        initialValues={current ?? { dataScope: 'Self', status: 'Enabled', sort: 0 }}
-        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false) }}
+        width={wideModal.width}
+        initialValues={current ?? { dataScope: 'Self', status: 'Enabled', sort: 0, level: Math.max(10, levelMin) }}
+        modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false), styles: { body: wideModal.bodyStyle } }}
         onFinish={async (values) => {
           const payload = {
             ...values,
@@ -102,13 +106,14 @@ export default function RolePage() {
             key: 'basic',
             label: t('role.basic'),
             children: (
-              <>
-                <ProFormText name="name" label={t('role.basic')} rules={[{ required: true }]} />
-                <ProFormText name="code" label="Code" rules={[{ required: true }]} />
-                <ProFormDigit name="sort" label={t('common.sort')} />
-                <ProFormSelect name="status" label="Status" options={[{ value: 'Enabled', label: 'Enabled' }, { value: 'Disabled', label: 'Disabled' }]} />
-                <ProFormTextArea name="remark" label="Remark" />
-              </>
+              <FormGrid>
+                <FormCol><ProFormText name="code" label="Code" rules={[{ required: true, whitespace: true }]} /></FormCol>
+                <FormCol><ProFormText name="name" label={t('role.basic')} rules={[{ required: true, whitespace: true }]} /></FormCol>
+                <FormCol><ProFormDigit name="level" label={t('role.level')} extra={t('role.levelHint')} rules={[{ required: true }]} min={levelMin} max={999} fieldProps={{ style: { width: '100%' }, precision: 0 }} /></FormCol>
+                <FormCol><ProFormDigit name="sort" label={t('common.sort')} fieldProps={{ style: { width: '100%' } }} /></FormCol>
+                <FormCol><ProFormSelect name="status" label="Status" options={[{ value: 'Enabled', label: 'Enabled' }, { value: 'Disabled', label: 'Disabled' }]} /></FormCol>
+                <FormCol><ProFormTextArea name="remark" label="Remark" fieldProps={{ autoSize: { minRows: 2, maxRows: 4 } }} /></FormCol>
+              </FormGrid>
             ),
           },
           {

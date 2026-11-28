@@ -206,6 +206,13 @@ public static class Permissions
     public const string CodegenPreview = "dev:codegen:preview";
     public const string CodegenGenerate = "dev:codegen:generate";
 
+    public const string LogList = "system:log:list";
+
+    public const string DictList = "system:dict:list";
+    public const string DictAdd = "system:dict:add";
+    public const string DictEdit = "system:dict:edit";
+    public const string DictDelete = "system:dict:delete";
+
     public const string MessageList = "message:notice:list";
     public const string MessageSend = "message:notice:send";
     public const string MessageDelete = "message:notice:delete";

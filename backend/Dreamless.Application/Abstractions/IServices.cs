@@ -224,3 +224,48 @@ public interface ICrudEngine : IAppService
         where TEntity : Dreamless.Core.Entities.BaseEntity, new()
         where TImport : class, new();
 }
+
+public interface IDictService : IAppService
+{
+    Task<PageResult<DictTypeListDto>> ListTypesAsync(DictTypeQuery query);
+
+    Task<List<DictTypeOptionDto>> OptionsAsync();
+
+    Task<long> CreateTypeAsync(DictTypeSaveDto dto);
+
+    Task UpdateTypeAsync(long id, DictTypeSaveDto dto);
+
+    Task DeleteTypeAsync(long id);
+
+    Task<PageResult<DictDataListDto>> ListDataAsync(DictDataQuery query);
+
+    Task<long> CreateDataAsync(DictDataSaveDto dto);
+
+    Task UpdateDataAsync(long id, DictDataSaveDto dto);
+
+    Task DeleteDataAsync(long id);
+}
+
+public interface ILogStore
+{
+    string Provider { get; }
+
+    string Target { get; }
+
+    bool Enabled { get; }
+
+    void SetEnabled(bool enabled);
+
+    Task WriteAsync(LogWrite entry);
+
+    Task<PageResult<LogListDto>> ListAsync(LogQuery query, bool allTenants, long tenantId);
+}
+
+public interface ILogService : IAppService
+{
+    Task<PageResult<LogListDto>> ListAsync(LogQuery query);
+
+    void SetEnabled(bool enabled);
+
+    LogTargetDto Target();
+}

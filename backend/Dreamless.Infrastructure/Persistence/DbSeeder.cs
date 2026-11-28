@@ -7,6 +7,14 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
     public async Task SeedAsync()
     {
         db.DbMaintenance.CreateDatabase();
+        await db.Ado.ExecuteCommandAsync("""
+            IF OBJECT_ID(N'dbo.SysRole', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.SysRole', N'Level') IS NULL
+                ALTER TABLE dbo.SysRole ADD Level INT NOT NULL CONSTRAINT DF_SysRole_Level DEFAULT (10);
+            IF OBJECT_ID(N'dbo.SysLog', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.SysLog', N'Request') IS NULL
+                ALTER TABLE dbo.SysLog ADD Request NVARCHAR(MAX) NULL;
+            IF OBJECT_ID(N'dbo.SysLog', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.SysLog', N'Response') IS NULL
+                ALTER TABLE dbo.SysLog ADD Response NVARCHAR(MAX) NULL;
+            """);
         db.CodeFirst.SetStringDefaultLength(200).InitTables(EntityTypes.All);
         await db.Ado.ExecuteCommandAsync("""
             IF OBJECT_ID(N'dbo.Biz_Customer', N'U') IS NULL
@@ -33,6 +41,10 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         {
             await EnsurePositionFeature();
             await EnsureMessageFeature();
+            await EnsureBaseCodes();
+            await EnsureRoleLevels();
+            await EnsureLogFeature();
+            await EnsureDictFeature();
             return;
         }
 
@@ -57,8 +69,8 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         var fieldIds = await Fields();
         await Texts();
 
-        var superId = await Role(tenantId, "超级管理员", "SuperAdmin", DataScope.All, 1);
-        var clerkId = await Role(tenantId, "职员", "Clerk", DataScope.DeptAndChild, 2);
+        var superId = await Role(tenantId, "超级管理员", "SuperAdmin", DataScope.All, 1, 1);
+        var clerkId = await Role(tenantId, "职员", "Clerk", DataScope.DeptAndChild, 2, 10);
         await db.Insertable(menuIds.Select(id => new SysRoleMenu { RoleId = superId, MenuId = id }).ToList()).ExecuteCommandAsync();
         await db.Insertable(fieldIds.Select(field => new SysRoleField
         {
@@ -87,6 +99,8 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         await User(tenantId, fe, engineer, "fe", "前端工程师", "Clerk@123456", false, clerkId, "#722ed1");
         await User(tenantId, mkt, staff, "marketing", "市场专员", "Clerk@123456", false, clerkId, "#d48806");
         await EnsureMessageFeature();
+        await EnsureLogFeature();
+        await EnsureDictFeature();
     }
 
     private async Task<long> Dept(long tenantId, long parentId, string name, string code, int sort) =>
@@ -110,13 +124,14 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             Status = CommonStatus.Enabled
         }).ExecuteReturnBigIdentityAsync();
 
-    private async Task<long> Role(long tenantId, string name, string code, DataScope scope, int sort) =>
+    private async Task<long> Role(long tenantId, string name, string code, DataScope scope, int sort, int level) =>
         await db.Insertable(new SysRole
         {
             TenantId = tenantId,
             Name = name,
             Code = code,
             Sort = sort,
+            Level = level,
             DataScope = scope,
             Status = CommonStatus.Enabled
         }).ExecuteReturnBigIdentityAsync();
@@ -196,6 +211,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             new("system.role", "system", "角色权限", "menu.system.role", MenuType.Menu, "/system/role", "system/role/index", "SafetyOutlined", Permissions.RoleList, 4),
             new("system.menu", "system", "菜单管理", "menu.system.menu", MenuType.Menu, "/system/menu", "system/menu/index", "MenuOutlined", Permissions.MenuList, 5),
             new("system.i18n", "system", "多语言", "menu.system.i18n", MenuType.Menu, "/system/i18n", "system/i18n/index", "TranslationOutlined", Permissions.I18nList, 6),
+            new("system.dict", "system", "字典管理", "menu.system.dict", MenuType.Menu, "/system/dict", "system/dict/index", "BookOutlined", Permissions.DictList, 8),
             new("dev", "", "开发工具", "menu.dev", MenuType.Directory, "/dev", null, "CodeOutlined", null, 3),
             new("dev.codegen", "dev", "低代码生成", "menu.dev.codegen", MenuType.Menu, "/dev/codegen", "dev/codegen/index", "TableOutlined", Permissions.CodegenList, 1),
             new("message", "", "消息中心", "menu.message", MenuType.Directory, "/message", null, "BellOutlined", null, 4),
@@ -208,6 +224,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         Buttons(seeds, "system.role", "system:role", ["add", "edit", "delete", "import", "export"]);
         Buttons(seeds, "system.menu", "system:menu", ["add", "edit", "delete", "import", "export"]);
         Buttons(seeds, "system.i18n", "system:i18n", ["add", "edit", "delete", "import", "export"]);
+        Buttons(seeds, "system.dict", "system:dict", ["add", "edit", "delete"]);
         Buttons(seeds, "dev.codegen", "dev:codegen", ["preview", "generate"]);
         Buttons(seeds, "message.notice", "message:notice", ["send", "delete"]);
 
@@ -286,6 +303,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         "system.role" => "Roles",
         "system.menu" => "Menus",
         "system.i18n" => "Languages",
+        "system.dict" => "Dictionaries",
         "dev" => "Developer",
         "dev.codegen" => "Code Generator",
         "message" => "Messages",
@@ -305,16 +323,16 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
     {
         var seeds = new List<FieldSeed>
         {
-            F("system:tenant", "name", "租户名称", "Tenant name", "text", true, true, null, 1),
-            F("system:tenant", "code", "租户编码", "Tenant code", "text", true, true, null, 2),
+            F("system:tenant", "code", "租户编码", "Tenant code", "text", true, true, null, 1),
+            F("system:tenant", "name", "租户名称", "Tenant name", "text", true, true, null, 2),
             F("system:tenant", "contact", "联系人", "Contact", "text", false, true, null, 3),
             F("system:tenant", "phone", "电话", "Phone", "text", false, true, null, 4),
             F("system:tenant", "status", "状态", "Status", "select", false, true, "status", 5),
             F("system:tenant", "expireTime", "到期时间", "Expire time", "dateTime", false, true, null, 6),
             F("system:tenant", "remark", "备注", "Remark", "textarea", false, false, null, 7),
             F("system:tenant", "createTime", "创建时间", "Created at", "dateTime", false, true, null, 8),
-            F("system:dept", "name", "部门名称", "Department", "text", true, true, null, 1),
-            F("system:dept", "code", "部门编码", "Code", "text", false, true, null, 2),
+            F("system:dept", "code", "部门编码", "Code", "text", true, true, null, 1),
+            F("system:dept", "name", "部门名称", "Department", "text", true, true, null, 2),
             F("system:dept", "parentId", "上级部门", "Parent", "digit", false, false, null, 3),
             F("system:dept", "leader", "负责人", "Leader", "text", false, true, null, 4),
             F("system:dept", "phone", "电话", "Phone", "text", false, true, null, 5),
@@ -322,7 +340,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             F("system:dept", "status", "状态", "Status", "select", false, true, "status", 7),
             F("system:dept", "remark", "备注", "Remark", "textarea", false, false, null, 8),
             F("system:user", "userName", "用户名", "Username", "text", true, true, null, 1),
-            F("system:user", "nickName", "姓名", "Name", "text", false, true, null, 2),
+            F("system:user", "nickName", "姓名", "Name", "text", true, true, null, 2),
             F("system:user", "deptId", "部门", "Department", "digit", false, false, null, 3),
             F("system:user", "deptName", "部门名称", "Department name", "text", false, true, null, 4),
             F("system:user", "positionId", "职位", "Position", "digit", false, false, null, 5),
@@ -339,19 +357,20 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             F("system:user", "status", "状态", "Status", "select", false, true, "status", 16),
             F("system:user", "remark", "备注", "Remark", "textarea", false, false, null, 17),
             F("system:user", "createTime", "创建时间", "Created at", "dateTime", false, true, null, 18),
-            F("system:position", "name", "职位名称", "Position", "text", true, true, null, 1),
-            F("system:position", "code", "职位编码", "Code", "text", false, true, null, 2),
+            F("system:position", "code", "职位编码", "Code", "text", true, true, null, 1),
+            F("system:position", "name", "职位名称", "Position", "text", true, true, null, 2),
             F("system:position", "sort", "排序", "Sort", "digit", false, true, null, 3),
             F("system:position", "status", "状态", "Status", "select", false, true, "status", 4),
             F("system:position", "remark", "备注", "Remark", "textarea", false, false, null, 5),
-            F("system:role", "name", "角色名称", "Role", "text", true, true, null, 1),
-            F("system:role", "code", "角色编码", "Code", "text", false, true, null, 2),
-            F("system:role", "sort", "排序", "Sort", "digit", false, true, null, 3),
-            F("system:role", "dataScope", "数据范围", "Data scope", "select", false, true, "dataScope", 4),
-            F("system:role", "status", "状态", "Status", "select", false, true, "status", 5),
-            F("system:role", "remark", "备注", "Remark", "textarea", false, false, null, 6),
-            F("system:menu", "name", "菜单名称", "Menu", "text", true, true, null, 1),
-            F("system:menu", "code", "编码", "Code", "text", false, true, null, 2),
+            F("system:role", "code", "角色编码", "Code", "text", true, true, null, 1),
+            F("system:role", "name", "角色名称", "Role", "text", true, true, null, 2),
+            F("system:role", "level", "等级", "Level", "digit", true, true, null, 3),
+            F("system:role", "sort", "排序", "Sort", "digit", false, true, null, 4),
+            F("system:role", "dataScope", "数据范围", "Data scope", "select", false, true, "dataScope", 5),
+            F("system:role", "status", "状态", "Status", "select", false, true, "status", 6),
+            F("system:role", "remark", "备注", "Remark", "textarea", false, false, null, 7),
+            F("system:menu", "code", "编码", "Code", "text", true, true, null, 1),
+            F("system:menu", "name", "菜单名称", "Menu", "text", true, true, null, 2),
             F("system:menu", "type", "类型", "Type", "select", false, true, "menuType", 3),
             F("system:menu", "permission", "权限码", "Permission", "text", false, true, null, 4),
             F("system:menu", "path", "路由", "Path", "text", false, false, null, 5),
@@ -362,7 +381,21 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             F("system:menu", "status", "状态", "Status", "select", false, true, "status", 10),
             F("system:i18n", "culture", "语言", "Culture", "text", false, true, null, 1),
             F("system:i18n", "key", "键", "Key", "text", true, true, null, 2),
-            F("system:i18n", "value", "文案", "Text", "text", false, true, null, 3)
+            F("system:i18n", "value", "文案", "Text", "text", false, true, null, 3),
+            F("system:dict", "code", "字典编码", "Code", "text", true, true, null, 1),
+            F("system:dict", "name", "字典名称", "Name", "text", true, true, null, 2),
+            F("system:dict", "sort", "排序", "Sort", "digit", false, true, null, 3),
+            F("system:dict", "status", "状态", "Status", "select", false, true, "status", 4),
+            F("system:dict", "remark", "备注", "Remark", "textarea", false, false, null, 5),
+            F("system:dict:data", "label", "显示文本", "Label", "text", true, true, null, 1),
+            F("system:dict:data", "value", "值", "Value", "text", true, true, null, 2),
+            F("system:dict:data", "tagType", "标签颜色", "Tag", "text", false, true, null, 3),
+            F("system:dict:data", "sort", "排序", "Sort", "digit", false, true, null, 4),
+            F("system:dict:data", "status", "状态", "Status", "select", false, true, "status", 5),
+            F("system:dict:data", "remark", "备注", "Remark", "textarea", false, false, null, 6),
+            F("system:dict:data", "styleSetting", "样式", "Style", "text", false, false, null, 7),
+            F("system:dict:data", "classSetting", "样式类", "Class", "text", false, false, null, 8),
+            F("system:dict:data", "extData", "拓展数据", "Extra", "textarea", false, false, null, 9)
         };
 
         var refs = new List<FieldRef>();
@@ -403,30 +436,49 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         Extra("error.forbidden", "无权限访问", "Permission denied");
         Extra("error.notFound", "数据不存在", "Record not found");
         Extra("error.user.exists", "用户名已存在", "Username already exists");
+        Extra("error.user.name", "姓名不能为空", "Name is required");
         Extra("error.user.self", "不能停用当前登录账号", "You cannot disable the signed-in account");
         Extra("error.cannotDeleteSelf", "不能删除当前登录账号", "You cannot delete the signed-in account");
         Extra("error.password.old", "原密码不正确", "Current password is incorrect");
+        Extra("error.tenant.code", "租户编码不能为空", "Tenant code is required");
+        Extra("error.code.required", "编码不能为空", "Code is required");
         Extra("error.tenant.exists", "租户编码已存在", "Tenant code already exists");
         Extra("error.tenant.protected", "默认租户不能删除", "The default tenant cannot be deleted");
         Extra("error.tenant.inUse", "租户下仍有用户", "The tenant still has users");
+        Extra("error.dept.code", "部门编码不能为空", "Department code is required");
         Extra("error.dept.exists", "部门编码已存在", "Department code already exists");
         Extra("error.dept.parent", "上级部门不能是自己", "A department cannot be its own parent");
         Extra("error.dept.hasChildren", "请先删除下级部门", "Delete child departments first");
         Extra("error.dept.hasUsers", "部门下仍有用户", "The department still has users");
         Extra("error.dept.missing", "部门不存在", "Department not found");
+        Extra("error.position.code", "职位编码不能为空", "Position code is required");
         Extra("error.position.exists", "职位编码已存在", "Position code already exists");
         Extra("error.position.inUse", "职位下仍有人员", "The position still has people");
         Extra("error.position.missing", "职位不存在", "Position not found");
         Extra("error.avatar.type", "请上传图片文件", "Upload an image file");
         Extra("error.avatar.size", "头像不能超过 2MB", "Avatar must be 2MB or smaller");
         Extra("field.system.position.code", "职位编码", "Position code");
+        Extra("error.role.code", "角色编码不能为空", "Role code is required");
+        Extra("field.system.role.level", "等级", "Level");
+        Extra("error.role.level", "角色等级需要在 1 到 999 之间", "Role level must be between 1 and 999");
+        Extra("error.role.level.high", "不能把角色等级设得比自己更高", "You cannot set a role level above your own");
+        Extra("error.role.level.touch", "不能修改比自己等级更高的角色", "You cannot change a role above your own level");
+        Extra("error.role.level.grant", "不能把用户设为比自己等级更高的角色", "You cannot assign a role above your own level");
+        Extra("error.role.level.keep", "不能取消用户已有的更高等级角色", "You cannot remove a role above your own level");
         Extra("error.role.exists", "角色编码已存在", "Role code already exists");
         Extra("error.role.protected", "内置角色不能删除", "Built-in roles cannot be removed");
         Extra("error.role.inUse", "角色仍分配给用户", "The role is still assigned");
         Extra("error.role.missing", "角色不存在", "Role not found");
+        Extra("error.menu.code", "菜单编码不能为空", "Menu code is required");
         Extra("error.menu.exists", "菜单编码已存在", "Menu code already exists");
         Extra("error.menu.hasChildren", "请先删除子菜单", "Delete child menus first");
         Extra("error.i18n.exists", "翻译键已存在", "Translation key already exists");
+        Extra("error.dict.code", "字典编码不能为空", "Dictionary code is required");
+        Extra("error.dict.name", "字典名称不能为空", "Dictionary name is required");
+        Extra("error.dict.exists", "字典编码已存在", "Dictionary code already exists");
+        Extra("error.dict.label", "显示文本不能为空", "Label is required");
+        Extra("error.dict.value", "字典值不能为空", "Value is required");
+        Extra("error.dict.value.exists", "同一个字典里的值不能重复", "This value already exists in the dictionary");
         Extra("error.message.title", "请填写 120 字以内的标题", "Enter a title of at most 120 characters");
         Extra("error.message.content", "请填写 2000 字以内的内容", "Enter content of at most 2000 characters");
         Extra("error.message.tenant", "当前账号没有租户，不能发送通知", "This account has no tenant and cannot send notices");
@@ -476,6 +528,8 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         "system:role" => "角色权限",
         "system:menu" => "菜单管理",
         "system:i18n" => "多语言",
+        "system:dict" => "字典管理",
+        "system:dict:data" => "字典项",
         _ => page
     };
 
@@ -488,6 +542,8 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         "system:role" => "Roles",
         "system:menu" => "Menus",
         "system:i18n" => "Languages",
+        "system:dict" => "Dictionaries",
+        "system:dict:data" => "Dictionary items",
         _ => page
     };
 
@@ -583,6 +639,104 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         }
     }
 
+    private async Task EnsureBaseCodes()
+    {
+        foreach (var page in new[] { "system:tenant", "system:dept", "system:position", "system:role", "system:menu" })
+        {
+            var rows = await db.Queryable<SysField>().Where(f => f.PageCode == page).ToListAsync();
+            var code = rows.FirstOrDefault(f => f.FieldName.Equals("code", StringComparison.OrdinalIgnoreCase));
+            var name = rows.FirstOrDefault(f => f.FieldName.Equals("name", StringComparison.OrdinalIgnoreCase));
+            if (code != null && (!code.LockVisible || code.Sort != 1))
+            {
+                code.LockVisible = true;
+                code.Sort = 1;
+                await db.Updateable(code).UpdateColumns(f => new { f.LockVisible, f.Sort }).ExecuteCommandAsync();
+            }
+
+            if (name != null && name.Sort < 2)
+            {
+                name.Sort = 2;
+                await db.Updateable(name).UpdateColumns(f => new { f.Sort }).ExecuteCommandAsync();
+            }
+        }
+
+        await Text("error.dept.code", "部门编码不能为空", "Department code is required");
+        await Text("error.position.code", "职位编码不能为空", "Position code is required");
+        await Text("error.role.code", "角色编码不能为空", "Role code is required");
+        await Text("error.menu.code", "菜单编码不能为空", "Menu code is required");
+        await Text("error.tenant.code", "租户编码不能为空", "Tenant code is required");
+        await Text("error.code.required", "编码不能为空", "Code is required");
+    }
+
+    private async Task EnsureRoleLevels()
+    {
+        await db.Ado.ExecuteCommandAsync("""
+            IF COL_LENGTH('SysRole', 'Level') IS NULL
+                ALTER TABLE SysRole ADD Level INT NOT NULL CONSTRAINT DF_SysRole_Level DEFAULT (10);
+            UPDATE SysRole SET Level = 1 WHERE Code = 'SuperAdmin' AND Level IN (0, 100);
+            UPDATE SysRole SET Level = 10 WHERE Code = 'Clerk' AND Level IN (0, 100);
+            """);
+        var existing = await db.Queryable<SysField>().FirstAsync(f => f.PageCode == "system:role" && f.FieldName == "level");
+        if (existing == null)
+        {
+            var id = await db.Insertable(new SysField
+            {
+                PageCode = "system:role",
+                FieldName = "level",
+                DisplayName = "等级",
+                I18nKey = "field.system.role.level",
+                ValueType = "digit",
+                Sort = 3,
+                LockVisible = true,
+                DefaultVisible = true
+            }).ExecuteReturnBigIdentityAsync();
+            await GrantField(id, "system:role", "level");
+        }
+
+        var order = new Dictionary<string, int>
+        {
+            ["code"] = 1, ["name"] = 2, ["level"] = 3, ["sort"] = 4,
+            ["dataScope"] = 5, ["status"] = 6, ["remark"] = 7
+        };
+        var rows = await db.Queryable<SysField>().Where(f => f.PageCode == "system:role").ToListAsync();
+        foreach (var row in rows)
+        {
+            if (!order.TryGetValue(row.FieldName, out var sort))
+            {
+                continue;
+            }
+
+            var locked = row.FieldName == "level" || row.LockVisible;
+            if (row.Sort == sort && row.LockVisible == locked)
+            {
+                continue;
+            }
+
+            row.Sort = sort;
+            if (row.FieldName == "level")
+            {
+                row.LockVisible = true;
+            }
+
+            await db.Updateable(row).UpdateColumns(f => new { f.Sort, f.LockVisible }).ExecuteCommandAsync();
+        }
+
+        var nickName = await db.Queryable<SysField>().FirstAsync(f => f.PageCode == "system:user" && f.FieldName == "nickName");
+        if (nickName != null && !nickName.LockVisible)
+        {
+            nickName.LockVisible = true;
+            await db.Updateable(nickName).UpdateColumns(f => new { f.LockVisible }).ExecuteCommandAsync();
+        }
+
+        await Text("field.system.role.level", "等级", "Level");
+        await Text("error.user.name", "姓名不能为空", "Name is required");
+        await Text("error.role.level", "角色等级需要在 1 到 999 之间", "Role level must be between 1 and 999");
+        await Text("error.role.level.high", "不能把角色等级设得比自己更高", "You cannot set a role level above your own");
+        await Text("error.role.level.touch", "不能修改比自己等级更高的角色", "You cannot change a role above your own level");
+        await Text("error.role.level.grant", "不能把用户设为比自己等级更高的角色", "You cannot assign a role above your own level");
+        await Text("error.role.level.keep", "不能取消用户已有的更高等级角色", "You cannot remove a role above your own level");
+    }
+
     private async Task EnsurePositionFeature()
     {
         var tenant = await db.Queryable<SysTenant>().FirstAsync(t => t.Code == "default");
@@ -637,8 +791,8 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
 
         var fields = new (string Page, string Field, string Zh, string En, string Type, bool Lock, bool Visible, string? Dict, int Sort)[]
         {
-            ("system:position", "name", "职位名称", "Position", "text", true, true, null, 1),
-            ("system:position", "code", "职位编码", "Code", "text", false, true, null, 2),
+            ("system:position", "code", "职位编码", "Code", "text", true, true, null, 1),
+            ("system:position", "name", "职位名称", "Position", "text", true, true, null, 2),
             ("system:position", "sort", "排序", "Sort", "digit", false, true, null, 3),
             ("system:position", "status", "状态", "Status", "select", false, true, "status", 4),
             ("system:position", "remark", "备注", "Remark", "textarea", false, false, null, 5),
@@ -783,6 +937,248 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             };
             await db.Updateable(user).UpdateColumns(u => new { u.EmployeeNo, u.Gender, u.IdCard, u.Birthday, u.HireDate, u.Address }).ExecuteCommandAsync();
         }
+    }
+
+    private async Task EnsureLogFeature()
+    {
+        var system = await db.Queryable<SysMenu>().FirstAsync(m => m.Code == "system");
+        if (system != null && !await db.Queryable<SysMenu>().AnyAsync(m => m.Code == "system.log"))
+        {
+            await db.Insertable(new SysMenu
+            {
+                ParentId = system.Id,
+                Code = "system.log",
+                Name = "操作日志",
+                I18nKey = "menu.system.log",
+                Type = MenuType.Menu,
+                Path = "/system/log",
+                Component = "system/log/index",
+                Icon = "FileTextOutlined",
+                Permission = Permissions.LogList,
+                Sort = 7,
+                Visible = true,
+                Status = CommonStatus.Enabled
+            }).ExecuteCommandAsync();
+        }
+
+        var fields = new (string Field, string Zh, string En, string Type, bool Lock, bool Visible, string? Dict, int Sort)[]
+        {
+            ("createTime", "时间", "Time", "dateTime", true, true, null, 1),
+            ("userName", "操作人", "User", "text", true, true, null, 2),
+            ("ip", "IP", "IP", "text", false, true, null, 3),
+            ("category", "类型", "Category", "select", false, true, "logCategory", 4),
+            ("method", "方法", "Method", "text", false, true, null, 5),
+            ("path", "路径", "Path", "text", false, true, null, 6),
+            ("statusCode", "状态码", "Status", "digit", false, true, null, 7),
+            ("success", "结果", "Result", "select", false, true, "bool", 8),
+            ("durationMs", "耗时", "Duration", "digit", false, true, null, 9),
+            ("message", "说明", "Message", "text", false, true, null, 10),
+            ("request", "请求参数", "Request", "textarea", false, true, null, 11),
+            ("response", "返回参数", "Response", "textarea", false, true, null, 12)
+        };
+        foreach (var field in fields)
+        {
+            if (await db.Queryable<SysField>().AnyAsync(f => f.PageCode == "system:log" && f.FieldName == field.Field))
+            {
+                continue;
+            }
+
+            var key = $"field.system.log.{field.Field}";
+            var id = await db.Insertable(new SysField
+            {
+                PageCode = "system:log",
+                FieldName = field.Field,
+                DisplayName = field.Zh,
+                I18nKey = key,
+                ValueType = field.Type,
+                Sort = field.Sort,
+                LockVisible = field.Lock,
+                DefaultVisible = field.Visible,
+                DictCode = field.Dict
+            }).ExecuteReturnBigIdentityAsync();
+            await GrantField(id, "system:log", field.Field);
+            await Text(key, field.Zh, field.En);
+        }
+
+        var ip = await db.Queryable<SysField>().FirstAsync(f => f.PageCode == "system:log" && f.FieldName == "ip");
+        if (ip != null && !ip.DefaultVisible)
+        {
+            ip.DefaultVisible = true;
+            await db.Updateable(ip).UpdateColumns(f => new { f.DefaultVisible }).ExecuteCommandAsync();
+        }
+
+        var order = new Dictionary<string, int>
+        {
+            ["createTime"] = 1, ["userName"] = 2, ["ip"] = 3, ["category"] = 4,
+            ["method"] = 5, ["path"] = 6, ["statusCode"] = 7, ["success"] = 8,
+            ["durationMs"] = 9, ["message"] = 10, ["request"] = 11, ["response"] = 12
+        };
+        var defined = await db.Queryable<SysField>().Where(f => f.PageCode == "system:log").ToListAsync();
+        foreach (var row in defined)
+        {
+            if (!order.TryGetValue(row.FieldName, out var sort))
+            {
+                continue;
+            }
+
+            var name = row.FieldName == "ip" ? "IP" : row.DisplayName;
+            var visible = row.FieldName == "ip" || row.DefaultVisible;
+            if (row.Sort == sort && row.DisplayName == name && row.DefaultVisible == visible)
+            {
+                continue;
+            }
+
+            row.Sort = sort;
+            row.DisplayName = name;
+            row.DefaultVisible = visible;
+            await db.Updateable(row).UpdateColumns(f => new { f.Sort, f.DisplayName, f.DefaultVisible }).ExecuteCommandAsync();
+        }
+
+        var saved = await db.Queryable<SysUserColumn>().Where(x => x.PageCode == "system:log").ToListAsync();
+        foreach (var pref in saved)
+        {
+            if (!order.TryGetValue(pref.FieldName, out var sort))
+            {
+                continue;
+            }
+
+            var visible = pref.FieldName == "ip" || pref.Visible;
+            if (pref.Sort == sort && pref.Visible == visible)
+            {
+                continue;
+            }
+
+            pref.Sort = sort;
+            pref.Visible = visible;
+            await db.Updateable(pref).UpdateColumns(x => new { x.Sort, x.Visible }).ExecuteCommandAsync();
+        }
+
+        var ipTexts = await db.Queryable<SysI18n>().Where(x => x.Key == "field.system.log.ip" && x.Value != "IP").ToListAsync();
+        foreach (var text in ipTexts)
+        {
+            text.Value = "IP";
+            await db.Updateable(text).UpdateColumns(x => new { x.Value }).ExecuteCommandAsync();
+        }
+
+        await Text("menu.system.log", "操作日志", "Operation logs");
+        await Text("page.system.log", "操作日志", "Operation logs");
+        await Text("dict.log.login", "登录", "Sign in");
+        await Text("dict.log.operation", "操作", "Operation");
+        await Text("dict.log.exception", "异常", "Exception");
+
+        var menuIds = await db.Queryable<SysMenu>().Where(m => m.Code == "system.log").Select(m => m.Id).ToListAsync();
+        await GrantMenus("SuperAdmin", menuIds);
+    }
+
+    private async Task EnsureDictFeature()
+    {
+        var system = await db.Queryable<SysMenu>().FirstAsync(m => m.Code == "system");
+        if (system != null && !await db.Queryable<SysMenu>().AnyAsync(m => m.Code == "system.dict"))
+        {
+            await db.Insertable(new SysMenu
+            {
+                ParentId = system.Id,
+                Code = "system.dict",
+                Name = "字典管理",
+                I18nKey = "menu.system.dict",
+                Type = MenuType.Menu,
+                Path = "/system/dict",
+                Component = "system/dict/index",
+                Icon = "BookOutlined",
+                Permission = Permissions.DictList,
+                Sort = 8,
+                Visible = true,
+                Status = CommonStatus.Enabled
+            }).ExecuteCommandAsync();
+        }
+
+        var parent = await db.Queryable<SysMenu>().FirstAsync(m => m.Code == "system.dict");
+        if (parent != null)
+        {
+            var buttons = new (string Code, string Name, string Permission, int Sort)[]
+            {
+                ("system.dict.add", "新增", Permissions.DictAdd, 1),
+                ("system.dict.edit", "编辑", Permissions.DictEdit, 2),
+                ("system.dict.delete", "删除", Permissions.DictDelete, 3)
+            };
+            foreach (var button in buttons)
+            {
+                if (await db.Queryable<SysMenu>().AnyAsync(m => m.Code == button.Code))
+                {
+                    continue;
+                }
+
+                await db.Insertable(new SysMenu
+                {
+                    ParentId = parent.Id,
+                    Code = button.Code,
+                    Name = button.Name,
+                    I18nKey = $"menu.{button.Code}",
+                    Type = MenuType.Button,
+                    Permission = button.Permission,
+                    Sort = button.Sort,
+                    Visible = true,
+                    Status = CommonStatus.Enabled
+                }).ExecuteCommandAsync();
+            }
+        }
+
+        var fields = new (string Page, string Field, string Zh, string En, string Type, bool Lock, bool Visible, string? Dict, int Sort)[]
+        {
+            ("system:dict", "code", "字典编码", "Code", "text", true, true, null, 1),
+            ("system:dict", "name", "字典名称", "Name", "text", true, true, null, 2),
+            ("system:dict", "sort", "排序", "Sort", "digit", false, true, null, 3),
+            ("system:dict", "status", "状态", "Status", "select", false, true, "status", 4),
+            ("system:dict", "remark", "备注", "Remark", "textarea", false, false, null, 5),
+            ("system:dict:data", "label", "显示文本", "Label", "text", true, true, null, 1),
+            ("system:dict:data", "value", "值", "Value", "text", true, true, null, 2),
+            ("system:dict:data", "tagType", "标签颜色", "Tag", "text", false, true, null, 3),
+            ("system:dict:data", "sort", "排序", "Sort", "digit", false, true, null, 4),
+            ("system:dict:data", "status", "状态", "Status", "select", false, true, "status", 5),
+            ("system:dict:data", "remark", "备注", "Remark", "textarea", false, false, null, 6),
+            ("system:dict:data", "styleSetting", "样式", "Style", "text", false, false, null, 7),
+            ("system:dict:data", "classSetting", "样式类", "Class", "text", false, false, null, 8),
+            ("system:dict:data", "extData", "拓展数据", "Extra", "textarea", false, false, null, 9)
+        };
+        foreach (var field in fields)
+        {
+            if (await db.Queryable<SysField>().AnyAsync(f => f.PageCode == field.Page && f.FieldName == field.Field))
+            {
+                continue;
+            }
+
+            var key = $"field.{field.Page.Replace(':', '.')}.{field.Field}";
+            var id = await db.Insertable(new SysField
+            {
+                PageCode = field.Page,
+                FieldName = field.Field,
+                DisplayName = field.Zh,
+                I18nKey = key,
+                ValueType = field.Type,
+                Sort = field.Sort,
+                LockVisible = field.Lock,
+                DefaultVisible = field.Visible,
+                DictCode = field.Dict
+            }).ExecuteReturnBigIdentityAsync();
+            await GrantField(id, field.Page, field.Field);
+            await Text(key, field.Zh, field.En);
+        }
+
+        await Text("menu.system.dict", "字典管理", "Dictionaries");
+        await Text("menu.system.dict.add", "新增", "Create");
+        await Text("menu.system.dict.edit", "编辑", "Edit");
+        await Text("menu.system.dict.delete", "删除", "Delete");
+        await Text("page.system.dict", "字典管理", "Dictionaries");
+        await Text("page.system.dict.data", "字典项", "Dictionary items");
+        await Text("error.dict.code", "字典编码不能为空", "Dictionary code is required");
+        await Text("error.dict.name", "字典名称不能为空", "Dictionary name is required");
+        await Text("error.dict.exists", "字典编码已存在", "Dictionary code already exists");
+        await Text("error.dict.label", "显示文本不能为空", "Label is required");
+        await Text("error.dict.value", "字典值不能为空", "Value is required");
+        await Text("error.dict.value.exists", "同一个字典里的值不能重复", "This value already exists in the dictionary");
+
+        var granted = await db.Queryable<SysMenu>().Where(m => m.Code == "system.dict" || m.Code.StartsWith("system.dict.")).Select(m => m.Id).ToListAsync();
+        await GrantMenus("SuperAdmin", granted);
     }
 
     private async Task GrantField(long fieldId, string page, string field)

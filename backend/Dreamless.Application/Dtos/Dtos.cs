@@ -63,6 +63,9 @@ public class ProfileDto
 
     public bool IsHostAdmin { get; set; }
 
+    /// <summary>当前用户所持角色里最高的等级，数字越小越高。宿主管理员为 1。</summary>
+    public int RoleLevel { get; set; }
+
     public List<string> Permissions { get; set; } = [];
 
     public List<MenuNodeDto> Menus { get; set; } = [];
@@ -571,6 +574,8 @@ public class RoleSaveDto
 
     public int Sort { get; set; }
 
+    public int Level { get; set; } = 10;
+
     public DataScope DataScope { get; set; } = DataScope.Self;
 
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
@@ -597,6 +602,9 @@ public class RoleListDto
 
     [ExporterHeader(DisplayName = "field.system.role.sort")]
     public int Sort { get; set; }
+
+    [ExporterHeader(DisplayName = "field.system.role.level")]
+    public int Level { get; set; }
 
     [ExporterHeader(DisplayName = "field.system.role.dataScope")]
     public DataScope DataScope { get; set; }
@@ -630,6 +638,9 @@ public class RoleImportDto
     [ImporterHeader(Name = "field.system.role.code")]
     [Required]
     public string Code { get; set; } = string.Empty;
+
+    [ImporterHeader(Name = "field.system.role.level")]
+    public int Level { get; set; }
 
     [ImporterHeader(Name = "field.system.role.dataScope")]
     public string? DataScope { get; set; }
@@ -1180,6 +1191,188 @@ public class MessageNoticeDto
     public string SenderName { get; set; } = string.Empty;
 
     public DateTime CreateTime { get; set; }
+}
+
+public class LogQuery : PageQuery
+{
+    public string? Category { get; set; }
+}
+
+public class LogListDto
+{
+    public long Id { get; set; }
+
+    public long TenantId { get; set; }
+
+    public long? UserId { get; set; }
+
+    public string? UserName { get; set; }
+
+    public string Category { get; set; } = string.Empty;
+
+    public string Method { get; set; } = string.Empty;
+
+    public string Path { get; set; } = string.Empty;
+
+    public int StatusCode { get; set; }
+
+    public bool Success { get; set; }
+
+    public string? Message { get; set; }
+
+    public string? Request { get; set; }
+
+    public string? Response { get; set; }
+
+    public string? Ip { get; set; }
+
+    public int DurationMs { get; set; }
+
+    public DateTime CreateTime { get; set; }
+}
+
+public class LogTargetDto
+{
+    public string Provider { get; set; } = "Database";
+
+    public string Target { get; set; } = "业务数据库";
+
+    public bool Enabled { get; set; } = true;
+}
+
+public class LogEnabledDto
+{
+    public bool Enabled { get; set; }
+}
+
+public class LogWrite
+{
+    public long TenantId { get; set; }
+
+    public long? UserId { get; set; }
+
+    public string? UserName { get; set; }
+
+    public string Category { get; set; } = "Operation";
+
+    public string Method { get; set; } = string.Empty;
+
+    public string Path { get; set; } = string.Empty;
+
+    public int StatusCode { get; set; }
+
+    public bool Success { get; set; }
+
+    public string? Message { get; set; }
+
+    public string? Request { get; set; }
+
+    public string? Response { get; set; }
+
+    public string? Ip { get; set; }
+
+    public int DurationMs { get; set; }
+
+    public DateTime CreateTime { get; set; } = DateTime.Now;
+}
+
+public class DictTypeQuery : PageQuery
+{
+    public CommonStatus? Status { get; set; }
+}
+
+public class DictTypeListDto
+{
+    public long Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Code { get; set; } = string.Empty;
+
+    public int Sort { get; set; }
+
+    public CommonStatus Status { get; set; }
+
+    public string? Remark { get; set; }
+}
+
+public class DictTypeSaveDto
+{
+    [Required]
+    public string Name { get; set; } = string.Empty;
+
+    [Required]
+    public string Code { get; set; } = string.Empty;
+
+    public int Sort { get; set; } = 100;
+
+    public CommonStatus Status { get; set; } = CommonStatus.Enabled;
+
+    public string? Remark { get; set; }
+}
+
+public class DictTypeOptionDto
+{
+    public string Code { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+}
+
+public class DictDataQuery : PageQuery
+{
+    public long DictTypeId { get; set; }
+
+    public CommonStatus? Status { get; set; }
+}
+
+public class DictDataListDto
+{
+    public long Id { get; set; }
+
+    public long DictTypeId { get; set; }
+
+    public string Label { get; set; } = string.Empty;
+
+    public string Value { get; set; } = string.Empty;
+
+    public string? TagType { get; set; }
+
+    public string? StyleSetting { get; set; }
+
+    public string? ClassSetting { get; set; }
+
+    public int Sort { get; set; }
+
+    public string? Remark { get; set; }
+
+    public string? ExtData { get; set; }
+
+    public CommonStatus Status { get; set; }
+}
+
+public class DictDataSaveDto
+{
+    public long DictTypeId { get; set; }
+
+    [Required]
+    public string Label { get; set; } = string.Empty;
+
+    [Required]
+    public string Value { get; set; } = string.Empty;
+
+    public string? TagType { get; set; }
+
+    public string? StyleSetting { get; set; }
+
+    public string? ClassSetting { get; set; }
+
+    public int Sort { get; set; } = 100;
+
+    public string? Remark { get; set; }
+
+    public string? ExtData { get; set; }
+
+    public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 }
 
 public class MessageUserOptionDto

@@ -453,3 +453,67 @@ public class CodeGenController(ICodeGenService service) : ControllerBase
     [HasPermission(Permissions.CodegenGenerate)]
     public Task<CodeGenResultDto> Generate([FromBody] CodeGenRequest request) => service.GenerateAsync(request);
 }
+
+[ApiController]
+[Authorize]
+[Route("api/logs")]
+public class LogsController(ILogService service) : ControllerBase
+{
+    [HttpGet]
+    [HasPermission(Permissions.LogList)]
+    public Task<PageResult<LogListDto>> List([FromQuery] LogQuery query) => service.ListAsync(query);
+
+    [HttpGet("target")]
+    [HasPermission(Permissions.LogList)]
+    public LogTargetDto Target() => service.Target();
+
+    [HttpPut("enabled")]
+    [HasPermission(Permissions.LogList)]
+    public LogTargetDto SetEnabled([FromBody] LogEnabledDto dto)
+    {
+        service.SetEnabled(dto.Enabled);
+        return service.Target();
+    }
+}
+
+[ApiController]
+[Authorize]
+[Route("api/dicts")]
+public class DictsController(IDictService service) : ControllerBase
+{
+    [HttpGet("types")]
+    [HasPermission(Permissions.DictList)]
+    public Task<PageResult<DictTypeListDto>> Types([FromQuery] DictTypeQuery query) => service.ListTypesAsync(query);
+
+    [HttpGet("options")]
+    [Authorize]
+    public Task<List<DictTypeOptionDto>> Options() => service.OptionsAsync();
+
+    [HttpPost("types")]
+    [HasPermission(Permissions.DictAdd)]
+    public Task<long> CreateType([FromBody] DictTypeSaveDto dto) => service.CreateTypeAsync(dto);
+
+    [HttpPut("types/{id:long}")]
+    [HasPermission(Permissions.DictEdit)]
+    public Task UpdateType(long id, [FromBody] DictTypeSaveDto dto) => service.UpdateTypeAsync(id, dto);
+
+    [HttpDelete("types/{id:long}")]
+    [HasPermission(Permissions.DictDelete)]
+    public Task DeleteType(long id) => service.DeleteTypeAsync(id);
+
+    [HttpGet("data")]
+    [HasPermission(Permissions.DictList)]
+    public Task<PageResult<DictDataListDto>> Data([FromQuery] DictDataQuery query) => service.ListDataAsync(query);
+
+    [HttpPost("data")]
+    [HasPermission(Permissions.DictAdd)]
+    public Task<long> CreateData([FromBody] DictDataSaveDto dto) => service.CreateDataAsync(dto);
+
+    [HttpPut("data/{id:long}")]
+    [HasPermission(Permissions.DictEdit)]
+    public Task UpdateData(long id, [FromBody] DictDataSaveDto dto) => service.UpdateDataAsync(id, dto);
+
+    [HttpDelete("data/{id:long}")]
+    [HasPermission(Permissions.DictDelete)]
+    public Task DeleteData(long id) => service.DeleteDataAsync(id);
+}

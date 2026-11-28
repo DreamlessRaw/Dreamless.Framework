@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
+import { FormCol, FormGrid } from '@/components/SchemaFields';
 
 type TableInfo = { name: string; description?: string };
 type ColumnInfo = { name: string; dbType: string; csType: string; nullable: boolean; inherited: boolean; length: number; description?: string; valueType: string };
@@ -29,7 +30,7 @@ const defaultButtons: StandardButtons = { add: true, edit: true, delete: true, i
 const standardKeys = ['add', 'edit', 'delete', 'import', 'export'] as const;
 
 const controls: Control[] = ['text', 'textarea', 'digit', 'date', 'dateTime', 'enum', 'relation'];
-const dicts = ['custom', 'status', 'gender', 'bool', 'dataScope', 'menuType'];
+const builtinDicts = ['custom', 'status', 'gender', 'bool', 'dataScope', 'menuType'];
 
 export default function CodegenPage() {
   const { t } = useTranslation();
@@ -49,9 +50,14 @@ export default function CodegenPage() {
   const [plan, setPlan] = useState<Record<string, unknown>>();
   const [buttons, setButtons] = useState<StandardButtons>(defaultButtons);
   const [customButtons, setCustomButtons] = useState<CustomButton[]>([]);
+  const [dicts, setDicts] = useState<string[]>(builtinDicts);
 
   useEffect(() => {
     void api.get<TableInfo[]>('/codegen/tables').then((response) => setTables(response.data));
+    void api.get<{ code: string; name: string }[]>('/dicts/options').then((response) => {
+      const extra = response.data.map((item) => item.code).filter((code) => !builtinDicts.includes(code));
+      setDicts([...builtinDicts, ...extra]);
+    }).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -181,11 +187,13 @@ export default function CodegenPage() {
           return false;
         }}
       >
-        <ProFormText name="entity" label={t('codegen.entity')} rules={[{ required: true }]} />
-        <ProFormText name="module" label={t('codegen.module')} rules={[{ required: true }]} />
-        <ProFormText name="title" label={t('codegen.title')} rules={[{ required: true }]} />
-        <ProFormText name="icon" label={t('codegen.icon')} rules={[{ required: true }]} />
-        <ProFormSwitch name="overwrite" label={t('codegen.overwrite')} />
+        <FormGrid>
+          <FormCol><ProFormText name="entity" label={t('codegen.entity')} rules={[{ required: true }]} /></FormCol>
+          <FormCol><ProFormText name="module" label={t('codegen.module')} rules={[{ required: true }]} /></FormCol>
+          <FormCol><ProFormText name="title" label={t('codegen.title')} rules={[{ required: true }]} /></FormCol>
+          <FormCol><ProFormText name="icon" label={t('codegen.icon')} rules={[{ required: true }]} /></FormCol>
+          <FormCol><ProFormSwitch name="overwrite" label={t('codegen.overwrite')} /></FormCol>
+        </FormGrid>
         <div style={{ marginBottom: 8 }}>{t('codegen.buttons')}</div>
         <Space wrap>
           {standardKeys.map((key) => (
@@ -263,6 +271,7 @@ export default function CodegenPage() {
       <Modal
         title={draft?.name}
         open={!!draft}
+        width={720}
         destroyOnHidden
         onCancel={() => setDraft(undefined)}
         onOk={() => {
@@ -273,56 +282,73 @@ export default function CodegenPage() {
       >
         {draft && (
           <Form layout="vertical">
-            <Form.Item label={t('codegen.control')}>
-              <Select
-                value={draft.control}
-                options={controls.map((control) => ({ value: control, label: t(`codegen.${control}`) }))}
-                onChange={(control) => setDraft({ ...draft, control })}
-              />
-            </Form.Item>
-            {draft.control === 'enum' && (
-              <>
-                <Form.Item label={t('codegen.dict')}>
+            <FormGrid>
+              <FormCol>
+                <Form.Item label={t('codegen.control')}>
                   <Select
-                    value={draft.dictCode}
-                    options={dicts.map((dict) => ({ value: dict, label: dict === 'custom' ? t('codegen.custom') : dict }))}
-                    onChange={(dictCode) => setDraft({ ...draft, dictCode })}
+                    style={{ width: '100%' }}
+                    value={draft.control}
+                    options={controls.map((control) => ({ value: control, label: t(`codegen.${control}`) }))}
+                    onChange={(control) => setDraft({ ...draft, control })}
                   />
                 </Form.Item>
-                {draft.dictCode === 'custom' && (
+              </FormCol>
+              {draft.control === 'enum' && (
+                <FormCol>
+                  <Form.Item label={t('codegen.dict')}>
+                    <Select
+                      style={{ width: '100%' }}
+                      value={draft.dictCode}
+                      options={dicts.map((dict) => ({ value: dict, label: dict === 'custom' ? t('codegen.custom') : dict }))}
+                      onChange={(dictCode) => setDraft({ ...draft, dictCode })}
+                    />
+                  </Form.Item>
+                </FormCol>
+              )}
+              {draft.control === 'relation' && (
+                <>
+                  <FormCol>
+                    <Form.Item label={t('codegen.target')}>
+                      <Select
+                        style={{ width: '100%' }}
+                        showSearch
+                        optionFilterProp="label"
+                        value={draft.relationTable}
+                        options={tables.map((table) => ({ value: table.name, label: table.name }))}
+                        onChange={(relationTable) => { setDraft({ ...draft, relationTable, relationValue: 'Id', relationLabel: 'Name' }); void loadRelated(relationTable); }}
+                      />
+                    </Form.Item>
+                  </FormCol>
+                  <FormCol>
+                    <Form.Item label={t('codegen.valueField')}>
+                      <Select
+                        style={{ width: '100%' }}
+                        value={draft.relationValue}
+                        options={(relatedColumns[draft.relationTable || ''] || []).map((column) => ({ value: column.name, label: column.name }))}
+                        onChange={(relationValue) => setDraft({ ...draft, relationValue })}
+                      />
+                    </Form.Item>
+                  </FormCol>
+                  <FormCol>
+                    <Form.Item label={t('codegen.labelField')}>
+                      <Select
+                        style={{ width: '100%' }}
+                        value={draft.relationLabel}
+                        options={(relatedColumns[draft.relationTable || ''] || []).map((column) => ({ value: column.name, label: column.name }))}
+                        onChange={(relationLabel) => setDraft({ ...draft, relationLabel })}
+                      />
+                    </Form.Item>
+                  </FormCol>
+                </>
+              )}
+              {draft.control === 'enum' && draft.dictCode === 'custom' && (
+                <FormCol wide>
                   <Form.Item label={t('codegen.config')}>
                     <Input.TextArea rows={4} placeholder={t('codegen.options')} value={draft.optionsText} onChange={(event) => setDraft({ ...draft, optionsText: event.target.value })} />
                   </Form.Item>
-                )}
-              </>
-            )}
-            {draft.control === 'relation' && (
-              <>
-                <Form.Item label={t('codegen.target')}>
-                  <Select
-                    showSearch
-                    optionFilterProp="label"
-                    value={draft.relationTable}
-                    options={tables.map((table) => ({ value: table.name, label: table.name }))}
-                    onChange={(relationTable) => { setDraft({ ...draft, relationTable, relationValue: 'Id', relationLabel: 'Name' }); void loadRelated(relationTable); }}
-                  />
-                </Form.Item>
-                <Form.Item label={t('codegen.valueField')}>
-                  <Select
-                    value={draft.relationValue}
-                    options={(relatedColumns[draft.relationTable || ''] || []).map((column) => ({ value: column.name, label: column.name }))}
-                    onChange={(relationValue) => setDraft({ ...draft, relationValue })}
-                  />
-                </Form.Item>
-                <Form.Item label={t('codegen.labelField')}>
-                  <Select
-                    value={draft.relationLabel}
-                    options={(relatedColumns[draft.relationTable || ''] || []).map((column) => ({ value: column.name, label: column.name }))}
-                    onChange={(relationLabel) => setDraft({ ...draft, relationLabel })}
-                  />
-                </Form.Item>
-              </>
-            )}
+                </FormCol>
+              )}
+            </FormGrid>
           </Form>
         )}
       </Modal>

@@ -145,6 +145,11 @@ public sealed class PositionService(
 
     private async Task EnsureCode(string code, long id)
     {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            throw new BusinessException(await l10n.T("error.position.code", "职位编码不能为空"));
+        }
+
         if (await db.Queryable<SysPosition>().AnyAsync(p => p.Code == code && p.Id != id))
         {
             throw new BusinessException(await l10n.T("error.position.exists", "职位编码已存在"));

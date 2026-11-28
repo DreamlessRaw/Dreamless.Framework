@@ -10,7 +10,7 @@ public class SysTenant : BaseEntity
     [SugarColumn(Length = 100)]
     public string Name { get; set; } = string.Empty;
 
-    [SugarColumn(Length = 64)]
+    [SugarColumn(Length = 64, IsNullable = false)]
     public string Code { get; set; } = string.Empty;
 
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
@@ -37,7 +37,7 @@ public class SysDept : BaseTenantEntity
     [SugarColumn(Length = 100)]
     public string Name { get; set; } = string.Empty;
 
-    [SugarColumn(Length = 64)]
+    [SugarColumn(Length = 64, IsNullable = false)]
     public string Code { get; set; } = string.Empty;
 
     public int Sort { get; set; }
@@ -61,7 +61,7 @@ public class SysPosition : BaseTenantEntity
     [SugarColumn(Length = 64)]
     public string Name { get; set; } = string.Empty;
 
-    [SugarColumn(Length = 64)]
+    [SugarColumn(Length = 64, IsNullable = false)]
     public string Code { get; set; } = string.Empty;
 
     public int Sort { get; set; }
@@ -132,10 +132,13 @@ public class SysRole : BaseTenantEntity
     [SugarColumn(Length = 64)]
     public string Name { get; set; } = string.Empty;
 
-    [SugarColumn(Length = 64)]
+    [SugarColumn(Length = 64, IsNullable = false)]
     public string Code { get; set; } = string.Empty;
 
     public int Sort { get; set; }
+
+    /// <summary>等级，数字越小越高。分配用户时不能超过操作者自己的最高等级。</summary>
+    public int Level { get; set; } = 10;
 
     public DataScope DataScope { get; set; } = DataScope.Self;
 
@@ -164,7 +167,7 @@ public class SysMenu : BaseEntity
 {
     public long ParentId { get; set; }
 
-    [SugarColumn(Length = 64)]
+    [SugarColumn(Length = 64, IsNullable = false)]
     public string Code { get; set; } = string.Empty;
 
     [SugarColumn(Length = 64)]
@@ -382,4 +385,100 @@ public class SysRefreshToken
     public DateTime CreateTime { get; set; }
 
     public bool Revoked { get; set; }
+}
+
+[SugarTable("SysLog")]
+public class SysLog
+{
+    [SugarColumn(IsPrimaryKey = true, IsIdentity = true)]
+    public long Id { get; set; }
+
+    public long TenantId { get; set; }
+
+    [SugarColumn(IsNullable = true)]
+    public long? UserId { get; set; }
+
+    [SugarColumn(Length = 64, IsNullable = true)]
+    public string? UserName { get; set; }
+
+    [SugarColumn(Length = 32)]
+    public string Category { get; set; } = "Operation";
+
+    [SugarColumn(Length = 16)]
+    public string Method { get; set; } = string.Empty;
+
+    [SugarColumn(Length = 300)]
+    public string Path { get; set; } = string.Empty;
+
+    public int StatusCode { get; set; }
+
+    public bool Success { get; set; }
+
+    [SugarColumn(Length = 500, IsNullable = true)]
+    public string? Message { get; set; }
+
+    [SugarColumn(ColumnDataType = "nvarchar(max)", IsNullable = true)]
+    public string? Request { get; set; }
+
+    [SugarColumn(ColumnDataType = "nvarchar(max)", IsNullable = true)]
+    public string? Response { get; set; }
+
+    [SugarColumn(Length = 64, IsNullable = true)]
+    public string? Ip { get; set; }
+
+    public int DurationMs { get; set; }
+
+    public DateTime CreateTime { get; set; }
+}
+
+/// <summary>字典类型。编码供字段和低代码引用，名称用于显示。</summary>
+[SugarTable("SysDictType")]
+[SugarIndex("IX_SysDictType_Tenant_Code", nameof(TenantId), OrderByType.Asc, nameof(Code), OrderByType.Asc)]
+public class SysDictType : BaseTenantEntity
+{
+    [SugarColumn(Length = 64, IsNullable = false)]
+    public string Name { get; set; } = string.Empty;
+
+    [SugarColumn(Length = 64, IsNullable = false)]
+    public string Code { get; set; } = string.Empty;
+
+    public int Sort { get; set; } = 100;
+
+    [SugarColumn(Length = 256, IsNullable = true)]
+    public string? Remark { get; set; }
+
+    public CommonStatus Status { get; set; } = CommonStatus.Enabled;
+}
+
+/// <summary>字典项。显示文本和值即可，不再单独保存编码和名称。</summary>
+[SugarTable("SysDictData")]
+[SugarIndex("IX_SysDictData_Type_Value", nameof(DictTypeId), OrderByType.Asc, nameof(Value), OrderByType.Asc)]
+public class SysDictData : BaseTenantEntity
+{
+    public long DictTypeId { get; set; }
+
+    [SugarColumn(Length = 256, IsNullable = false)]
+    public string Label { get; set; } = string.Empty;
+
+    [SugarColumn(Length = 256, IsNullable = false)]
+    public string Value { get; set; } = string.Empty;
+
+    [SugarColumn(Length = 16, IsNullable = true)]
+    public string? TagType { get; set; }
+
+    [SugarColumn(Length = 512, IsNullable = true)]
+    public string? StyleSetting { get; set; }
+
+    [SugarColumn(Length = 512, IsNullable = true)]
+    public string? ClassSetting { get; set; }
+
+    public int Sort { get; set; } = 100;
+
+    [SugarColumn(Length = 500, IsNullable = true)]
+    public string? Remark { get; set; }
+
+    [SugarColumn(ColumnDataType = "nvarchar(max)", IsNullable = true)]
+    public string? ExtData { get; set; }
+
+    public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 }

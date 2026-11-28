@@ -71,8 +71,10 @@
   },
   "user": { "password": "初始密码", "resetPassword": "重置密码", "roles": "角色" },
   "position": { "title": "职位" },
+  "log": { "title": "操作日志", "detail": "详情", "request": "请求参数", "response": "返回参数", "recording": "记录中", "recordingOn": "日志已开启", "recordingOff": "日志已关闭", "closed": "已关闭" },
+  "dict": { "title": "字典管理", "data": "字典项", "items": "字典项", "pick": "先选择左侧的字典类型" },
   "menu": { "copyHint": "这是一条新菜单。编码要唯一，权限码和名称按需要改，例如把 add 改成 audit。" },
-  "role": { "basic": "基本信息", "menus": "菜单权限", "scope": "数据范围", "fields": "字段权限", "view": "查看", "edit": "编辑", "export": "导出" },
+  "role": { "basic": "基本信息", "menus": "菜单权限", "scope": "数据范围", "fields": "字段权限", "view": "查看", "edit": "编辑", "export": "导出", "level": "等级", "levelHint": "数字越小等级越高。不能把用户放到比自己更高的角色，也不能把角色等级设得比自己更高。" },
   "codegen": {
     "table": "数据表",
     "configure": "配置",
