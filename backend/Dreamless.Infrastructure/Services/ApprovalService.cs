@@ -31,6 +31,7 @@ public sealed class ApprovalService(
 
         q = QueryFilter.Apply(q, query.FilterClauses);
         q = q.WhereIF(query.Status != null, flow => flow.Status == query.Status);
+        q = q.WhereIF(!string.IsNullOrWhiteSpace(query.BizType), flow => flow.BizType == query.BizType!.Trim());
         var total = await q.CountAsync();
         q = query.SortClauses.Count == 0
             ? q.OrderBy(flow => flow.Id, OrderByType.Desc)
@@ -52,6 +53,7 @@ public sealed class ApprovalService(
                     Id = flow.Id,
                     Code = flow.Code,
                     Name = flow.Name,
+                    BizType = flow.BizType,
                     Status = flow.Status,
                     StepCount = counts.GetValueOrDefault(flow.Id),
                     Remark = flow.Remark,
@@ -72,6 +74,7 @@ public sealed class ApprovalService(
             Id = flow.Id,
             Code = flow.Code,
             Name = flow.Name,
+            BizType = flow.BizType,
             Status = flow.Status,
             StepCount = steps.Count,
             Remark = flow.Remark,
@@ -94,9 +97,12 @@ public sealed class ApprovalService(
     public async Task<long> CreateFlowAsync(ApprovalFlowSaveDto dto)
     {
         var steps = await NormalizeSteps(dto.Steps);
+        var bizType = await NormalizeBizType(dto.BizType);
         await EnsureCode(dto.Code, 0);
-        var entity = new WfFlow { TenantId = current.TenantId, Status = CommonStatus.Enabled };
+        await EnsureSingleEnabledBizType(bizType, dto.Status, 0);
+        var entity = new WfFlow { TenantId = current.TenantId, Status = CommonStatus.Enabled, BizType = bizType };
         await CopyFlow(dto, entity);
+        entity.BizType = bizType;
         var id = await db.Insertable(entity).ExecuteReturnBigIdentityAsync();
         await InsertSteps(id, entity.TenantId == 0 ? current.TenantId : entity.TenantId, steps);
         return id;
@@ -106,14 +112,17 @@ public sealed class ApprovalService(
     {
         var entity = await db.Queryable<WfFlow>().FirstAsync(item => item.Id == id) ?? throw await MissingFlow();
         var steps = await NormalizeSteps(dto.Steps);
+        var bizType = await NormalizeBizType(dto.BizType);
         await EnsureCode(dto.Code, id);
         var running = await db.Queryable<WfRequest>().AnyAsync(item => item.FlowId == id && item.Status == ApprovalStatus.Running);
-        if (running && (!string.Equals(entity.Code, dto.Code.Trim(), StringComparison.Ordinal) || !SameSteps(await ExistingSteps(id), steps)))
+        if (running && (!string.Equals(entity.Code, dto.Code.Trim(), StringComparison.Ordinal) || !string.Equals(entity.BizType, bizType, StringComparison.OrdinalIgnoreCase) || !SameSteps(await ExistingSteps(id), steps)))
         {
             throw new BusinessException(await l10n.T("error.approval.flow.running", "还有未结束的审批，不能修改节点"));
         }
 
+        await EnsureSingleEnabledBizType(bizType, dto.Status, id);
         await CopyFlow(dto, entity);
+        entity.BizType = bizType;
         await db.Updateable(entity).ExecuteCommandAsync();
         if (!running)
         {
@@ -146,11 +155,23 @@ public sealed class ApprovalService(
         }
     }
 
+    public async Task SetFlowStatusAsync(long id, CommonStatus status)
+    {
+        var entity = await db.Queryable<WfFlow>().FirstAsync(item => item.Id == id) ?? throw await MissingFlow();
+        if (status == CommonStatus.Enabled)
+        {
+            await EnsureSingleEnabledBizType(entity.BizType, status, id);
+        }
+
+        entity.Status = status;
+        await db.Updateable(entity).UpdateColumns(item => new { item.Status, item.UpdateTime, item.UpdateUserId }).ExecuteCommandAsync();
+    }
+
     public async Task<List<ApprovalFlowOptionDto>> FlowOptionsAsync() =>
         await db.Queryable<WfFlow>()
             .Where(flow => flow.Status == CommonStatus.Enabled)
             .OrderBy(flow => flow.Id)
-            .Select(flow => new ApprovalFlowOptionDto { Id = flow.Id, Name = flow.Name, Code = flow.Code })
+            .Select(flow => new ApprovalFlowOptionDto { Id = flow.Id, Name = flow.Name, Code = flow.Code, BizType = flow.BizType })
             .ToListAsync();
 
     public async Task<ApprovalLookupsDto> LookupsAsync()
@@ -206,6 +227,8 @@ public sealed class ApprovalService(
             Title = request.Title,
             Content = request.Content,
             FlowName = flow?.Name ?? string.Empty,
+            BizType = request.BizType,
+            BizId = request.BizId,
             ApplicantName = Display(applicant),
             Status = request.Status,
             CurrentSort = request.CurrentSort,
@@ -258,15 +281,39 @@ public sealed class ApprovalService(
             throw new BusinessException(await l10n.T("error.approval.request.content", "请填写 2000 字以内的内容"));
         }
 
-        var flow = await db.Queryable<WfFlow>().FirstAsync(item => item.Id == dto.FlowId) ?? throw await MissingFlow();
-        if (flow.Status != CommonStatus.Enabled)
+        WfFlow flow;
+        if (dto.FlowId is > 0)
         {
-            throw new BusinessException(await l10n.T("error.approval.flow.disabled", "审批流程已停用"));
+            flow = await db.Queryable<WfFlow>().FirstAsync(item => item.Id == dto.FlowId.Value) ?? throw await MissingFlow();
+            if (flow.Status != CommonStatus.Enabled)
+            {
+                throw new BusinessException(await l10n.T("error.approval.flow.disabled", "审批流程已停用"));
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.BizType) && !string.Equals(flow.BizType, dto.BizType.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BusinessException(await l10n.T("error.approval.flow.bizType", "请选择业务类型"));
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(dto.BizType))
+        {
+            var bizType = dto.BizType.Trim();
+            flow = await db.Queryable<WfFlow>().FirstAsync(item => item.BizType == bizType && item.Status == CommonStatus.Enabled)
+                ?? throw new BusinessException(await l10n.T("error.approval.flow.bizTypeMissing", "当前业务类型未启用审批流程"));
+        }
+        else
+        {
+            throw await MissingFlow();
         }
 
         if (!await db.Queryable<WfFlowStep>().AnyAsync(step => step.FlowId == flow.Id))
         {
             throw new BusinessException(await l10n.T("error.approval.flow.steps", "请至少配置一个审批节点"));
+        }
+
+        if (dto.BizId is > 0 && await db.Queryable<WfRequest>().AnyAsync(item => item.BizType == flow.BizType && item.BizId == dto.BizId && item.Status == ApprovalStatus.Running))
+        {
+            throw new BusinessException(await l10n.T("error.approval.request.duplicateBiz", "该业务单据已有进行中的审批，请勿重复提交"));
         }
 
         var access = await fields.GetAsync(RequestPage);
@@ -275,11 +322,15 @@ public sealed class ApprovalService(
             TenantId = current.TenantId,
             DeptId = current.DeptId,
             FlowId = flow.Id,
+            BizType = flow.BizType,
+            BizId = dto.BizId,
             ApplicantId = current.UserId,
             Status = ApprovalStatus.Running
         };
         fields.CopyEditable(dto, entity, access);
         entity.FlowId = flow.Id;
+        entity.BizType = flow.BizType;
+        entity.BizId = dto.BizId;
         entity.Title = title;
         entity.Content = content;
         entity.ApplicantId = current.UserId;
@@ -363,6 +414,7 @@ public sealed class ApprovalService(
                     RequestId = task.RequestId,
                     Title = request?.Title ?? string.Empty,
                     FlowName = request?.FlowName ?? string.Empty,
+                    BizType = request?.BizType ?? ApprovalBizTypes.General,
                     ApplicantName = request?.ApplicantName ?? string.Empty,
                     StepName = task.StepName,
                     Status = task.Status,
@@ -478,6 +530,7 @@ public sealed class ApprovalService(
 
         q = QueryFilter.Apply(q, query.FilterClauses);
         q = q.WhereIF(query.Status != null, item => item.Status == query.Status);
+        q = q.WhereIF(!string.IsNullOrWhiteSpace(query.BizType), item => item.BizType == query.BizType!.Trim());
         var total = await q.CountAsync();
         q = query.SortClauses.Count == 0
             ? q.OrderBy(item => item.Id, OrderByType.Desc)
@@ -491,7 +544,7 @@ public sealed class ApprovalService(
             Items = rows.Select(row =>
             {
                 views.TryGetValue(row.Id, out var view);
-                var dto = view ?? new ApprovalRequestListDto { Id = row.Id, Title = row.Title, Content = row.Content, Status = row.Status, CreateTime = row.CreateTime, FinishedTime = row.FinishedTime };
+                var dto = view ?? new ApprovalRequestListDto { Id = row.Id, Title = row.Title, Content = row.Content, BizType = row.BizType, BizId = row.BizId, Status = row.Status, CreateTime = row.CreateTime, FinishedTime = row.FinishedTime };
                 fields.Mask(dto, access);
                 return dto;
             }).ToList()
@@ -538,6 +591,8 @@ public sealed class ApprovalService(
             Title = row.Title,
             Content = row.Content,
             FlowName = flows.FirstOrDefault(flow => flow.Id == row.FlowId)?.Name ?? string.Empty,
+            BizType = row.BizType,
+            BizId = row.BizId,
             ApplicantName = users.GetValueOrDefault(row.ApplicantId) ?? string.Empty,
             Status = row.Status,
             CurrentStep = steps.FirstOrDefault(step => step.FlowId == row.FlowId && step.Sort == row.CurrentSort)?.Name ?? string.Empty,
@@ -675,6 +730,30 @@ public sealed class ApprovalService(
         if (await db.Queryable<WfFlow>().AnyAsync(flow => flow.Code == value && flow.Id != id))
         {
             throw new BusinessException(await l10n.T("error.approval.flow.exists", "流程编码已存在"));
+        }
+    }
+
+    private async Task<string> NormalizeBizType(string? raw)
+    {
+        var value = raw?.Trim() ?? string.Empty;
+        if (value.Length is < 1 or > 64)
+        {
+            throw new BusinessException(await l10n.T("error.approval.flow.bizType", "请选择业务类型"));
+        }
+
+        return value;
+    }
+
+    private async Task EnsureSingleEnabledBizType(string bizType, CommonStatus status, long excludeFlowId)
+    {
+        if (status != CommonStatus.Enabled)
+        {
+            return;
+        }
+
+        if (await db.Queryable<WfFlow>().AnyAsync(flow => flow.BizType == bizType && flow.Status == CommonStatus.Enabled && flow.Id != excludeFlowId))
+        {
+            throw new BusinessException(await l10n.T("error.approval.flow.bizTypeEnabled", "该业务类型下已存在启用的审批流程，请先停用后再启用"));
         }
     }
 

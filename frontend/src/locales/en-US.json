@@ -71,7 +71,7 @@
     "roles": "Roles",
     "tenants": "Tenants"
   },
-  "user": { "password": "Initial password", "resetPassword": "Reset password", "roles": "Roles" },
+  "user": { "password": "Initial password", "resetPassword": "Reset password", "roles": "Roles", "defaultPasswordHint": "Leave blank to use default ({{password}})" },
   "position": { "title": "Positions" },
   "log": { "title": "Operation logs", "detail": "Detail", "request": "Request", "response": "Response", "recording": "On", "recordingOn": "Logging is on", "recordingOff": "Logging is off", "closed": "Off" },
   "dict": { "title": "Dictionaries", "data": "Items", "items": "Items", "pick": "Select a dictionary on the left" },
@@ -197,7 +197,10 @@
     "fixStep": "Please complete required fields in step {{index}}",
     "signSingleHint": "Single approver; sign mode applies when multiple users or roles are selected",
     "signAnyHint": "Anyone: one approval advances to the next step and skips remaining tasks; any rejection ends the flow",
-    "signAllHint": "Everyone: all approvers must approve to advance; any rejection ends the flow"
+    "signAllHint": "Everyone: all approvers must approve to advance; any rejection ends the flow",
+    "enable": "Enable",
+    "disable": "Disable",
+    "bizId": "Record"
   },
   "icon": {
     "pick": "Choose",
@@ -213,5 +216,10 @@
     "iconfontDocs": "iconfont.cn",
     "iconfontHint": "Drop iconfont.js / iconfont.json or standalone .svg files downloaded from iconfont.cn into frontend/src/assets/iconfont/ to auto-register them.",
     "empty": "No matching icons"
+  },
+  "config": {
+    "title": "Settings",
+    "uploadLogo": "Upload Logo",
+    "clearLogo": "Clear"
   }
 }

@@ -21,10 +21,14 @@ export default function UserPage() {
   const [depts, setDepts] = useState<{ id: number; name: string; children?: unknown[] }[]>([]);
   const [roles, setRoles] = useState<{ id: number; name: string; level: number }[]>([]);
   const [positions, setPositions] = useState<{ id: number; name: string }[]>([]);
+  const [defaultPassword, setDefaultPassword] = useState('Admin@123456');
   useEffect(() => {
     void api.get('/depts/tree').then((response) => setDepts(response.data));
     void api.get('/roles', { params: { page: 1, pageSize: 200 } }).then((response) => setRoles(response.data.items));
     void api.get('/positions', { params: { page: 1, pageSize: 200 } }).then((response) => setPositions(response.data.items));
+    void api.get<{ password: string }>('/users/default-password').then((response) => {
+      if (response.data.password) setDefaultPassword(response.data.password);
+    }).catch(() => {});
   }, []);
   return (
     <>
@@ -45,7 +49,7 @@ export default function UserPage() {
         title={current ? t('common.edit') : t('common.create')}
         open={open}
         width={wideModal.width}
-        initialValues={current ?? { status: 'Enabled' }}
+        initialValues={current ?? { status: 'Enabled', password: defaultPassword }}
         modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false), styles: { body: wideModal.bodyStyle } }}
         submitter={{
           render: (_, dom) => current ? [<Button key="reset" onClick={() => setPasswordOpen(true)}>{t('user.resetPassword')}</Button>, ...dom] : dom,
@@ -64,7 +68,12 @@ export default function UserPage() {
           skip={['createTime', 'deptName', 'positionName']}
           leading={!current ? (
             <FormCol>
-              <ProFormText.Password name="password" label={t('user.password')} rules={[{ required: true, min: 6 }]} />
+              <ProFormText.Password
+                name="password"
+                label={t('user.password')}
+                placeholder={t('user.defaultPasswordHint', { password: defaultPassword })}
+                rules={[{ min: 6 }]}
+              />
             </FormCol>
           ) : undefined}
           trailing={(
@@ -86,6 +95,7 @@ export default function UserPage() {
       <ModalForm
         title={t('user.resetPassword')}
         open={passwordOpen}
+        initialValues={{ password: defaultPassword }}
         modalProps={{ destroyOnHidden: true, onCancel: () => setPasswordOpen(false) }}
         onFinish={async (values) => {
           await api.put(`/users/${current?.id}/password`, values);

@@ -11,6 +11,7 @@ public sealed class UserService(
     ILocalizationService l10n,
     PasswordService passwords,
     IPermissionService permissions,
+    IConfigService configs,
     IHostEnvironment environment) : IUserService
 {
     private const string Page = "system:user";
@@ -43,9 +44,14 @@ public sealed class UserService(
         return (await MapList([user])).First();
     }
 
+    public Task<string> GetDefaultPasswordAsync() => configs.GetDefaultPasswordAsync();
+
     public async Task<long> CreateAsync(UserSaveDto dto)
     {
-        EnsurePassword(dto.Password, required: true);
+        var password = string.IsNullOrWhiteSpace(dto.Password)
+            ? await configs.GetDefaultPasswordAsync()
+            : dto.Password;
+        EnsurePassword(password, required: true);
         await EnsureUserName(dto.UserName, 0);
         await EnsureDept(dto.DeptId);
         await EnsurePosition(dto.PositionId);
@@ -54,7 +60,7 @@ public sealed class UserService(
         entity.UserName = dto.UserName.Trim();
         await EnsureNickName(dto.NickName);
         entity.NickName = dto.NickName.Trim();
-        entity.PasswordHash = passwords.Hash(entity, dto.Password!);
+        entity.PasswordHash = passwords.Hash(entity, password);
         var id = await db.Insertable(entity).ExecuteReturnBigIdentityAsync();
         await SaveRoles(id, dto.RoleIds);
         permissions.Invalidate();
@@ -133,6 +139,7 @@ public sealed class UserService(
             return new ImportResultDto { Failed = read.Errors.Count, Errors = read.Errors };
         }
 
+        var defaultPassword = await configs.GetDefaultPasswordAsync();
         var success = 0;
         foreach (var row in read.Rows)
         {
@@ -157,7 +164,7 @@ public sealed class UserService(
             {
                 UserName = row.UserName,
                 NickName = row.NickName,
-                Password = string.IsNullOrWhiteSpace(row.Password) ? "Import@123456" : row.Password,
+                Password = string.IsNullOrWhiteSpace(row.Password) ? defaultPassword : row.Password,
                 DeptId = deptId,
                 PositionId = positionId,
                 Avatar = existing?.Avatar,

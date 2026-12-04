@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Dreamless.Infrastructure.Services;
 
-public sealed class ApprovalEngine(ISqlSugarClient db, ICurrentUser current, ILocalizationService l10n, IHubContext<NotifyHub> hub) : IApprovalEngine
+public sealed class ApprovalEngine(ISqlSugarClient db, ICurrentUser current, ILocalizationService l10n, IHubContext<NotifyHub> hub, IEnumerable<IApprovalCallback> callbacks) : IApprovalEngine
 {
     public async Task OpenFirstAsync(long requestId)
     {
@@ -60,6 +60,12 @@ public sealed class ApprovalEngine(ISqlSugarClient db, ICurrentUser current, ILo
         {
             task.Status = ApprovalTaskStatus.Skipped;
             await db.Updateable(task).UpdateColumns(t => new { t.Status, t.UpdateTime, t.UpdateUserId }).ExecuteCommandAsync();
+        }
+
+        var finished = new ApprovalFinishedEvent(request.TenantId, request.Id, request.BizType, request.BizId, request.Status);
+        foreach (var callback in callbacks.Where(item => item.BizType.Equals(request.BizType, StringComparison.OrdinalIgnoreCase)))
+        {
+            await callback.OnFinishedAsync(finished);
         }
 
         var applicant = await db.Queryable<SysUser>().FirstAsync(u => u.Id == request.ApplicantId);

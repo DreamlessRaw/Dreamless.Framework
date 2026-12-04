@@ -365,6 +365,21 @@ public sealed class MetaService(ISqlSugarClient db, ICurrentUser current, IField
                 new OptionDto { Value = nameof(ApprovalSignMode.Any), Label = await l10n.T("dict.approval.any", "或签") },
                 new OptionDto { Value = nameof(ApprovalSignMode.All), Label = await l10n.T("dict.approval.all", "会签") }
             ],
+            ApprovalBizTypes.DictCode =>
+            [
+                new OptionDto { Value = ApprovalBizTypes.General, Label = await l10n.T("dict.approval.biz.general", "通用申请") },
+                new OptionDto { Value = ApprovalBizTypes.EnamelTask, Label = await l10n.T("dict.approval.biz.enamelTask", "漆包任务") },
+                new OptionDto { Value = ApprovalBizTypes.SalesPlan, Label = await l10n.T("dict.approval.biz.salesPlan", "销售计划") }
+            ],
+            "configValueType" =>
+            [
+                new OptionDto { Value = "text", Label = await l10n.T("dict.config.text", "文本") },
+                new OptionDto { Value = "textarea", Label = await l10n.T("dict.config.textarea", "多行文本") },
+                new OptionDto { Value = "image", Label = await l10n.T("dict.config.image", "图片") },
+                new OptionDto { Value = "password", Label = await l10n.T("dict.config.password", "密码") },
+                new OptionDto { Value = "bool", Label = await l10n.T("dict.config.bool", "开关") },
+                new OptionDto { Value = "number", Label = await l10n.T("dict.config.number", "数字") }
+            ],
             _ => []
         };
     }

@@ -71,7 +71,7 @@
     "roles": "角色",
     "tenants": "租户"
   },
-  "user": { "password": "初始密码", "resetPassword": "重置密码", "roles": "角色" },
+  "user": { "password": "初始密码", "resetPassword": "重置密码", "roles": "角色", "defaultPasswordHint": "留空则使用默认密码（{{password}}）" },
   "position": { "title": "职位" },
   "log": { "title": "操作日志", "detail": "详情", "request": "请求参数", "response": "返回参数", "recording": "记录中", "recordingOn": "日志已开启", "recordingOff": "日志已关闭", "closed": "已关闭" },
   "dict": { "title": "字典管理", "data": "字典项", "items": "字典项", "pick": "先选择左侧的字典类型" },
@@ -197,7 +197,10 @@
     "fixStep": "请先完善第 {{index}} 步的必填项",
     "signSingleHint": "当前仅 1 位审批人，选择多位用户或按角色审批时可设置或签/会签",
     "signAnyHint": "或签：任一人通过即进入下一节点，其余人待办自动跳过；任一人驳回即结束",
-    "signAllHint": "会签：所有审批人均通过才进入下一节点；任一人驳回即结束"
+    "signAllHint": "会签：所有审批人均通过才进入下一节点；任一人驳回即结束",
+    "enable": "启用",
+    "disable": "停用",
+    "bizId": "关联单据"
   },
   "icon": {
     "pick": "选择图标",
@@ -213,5 +216,10 @@
     "iconfontDocs": "iconfont.cn",
     "iconfontHint": "将 iconfont.cn 下载的 iconfont.js / iconfont.json 或单个 .svg 文件放到 frontend/src/assets/iconfont/ 目录下即可自动识别使用。",
     "empty": "没有匹配的图标"
+  },
+  "config": {
+    "title": "系统配置",
+    "uploadLogo": "上传 Logo",
+    "clearLogo": "清除"
   }
 }

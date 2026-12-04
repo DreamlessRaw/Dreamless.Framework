@@ -1,5 +1,6 @@
 using Dreamless.Application.Common;
 using Dreamless.Application.Dtos;
+using Dreamless.Core.Enums;
 
 namespace Dreamless.Application.Abstractions;
 
@@ -89,6 +90,8 @@ public interface IUserService : IAppService
     Task ResetPasswordAsync(long id, string password);
 
     Task<string> SaveAvatarAsync(Stream stream, string fileName, string? contentType);
+
+    Task<string> GetDefaultPasswordAsync();
 
     Task DeleteAsync(long id);
 
@@ -225,6 +228,15 @@ public interface ICrudEngine : IAppService
         where TImport : class, new();
 }
 
+public record ApprovalFinishedEvent(long TenantId, long RequestId, string BizType, long? BizId, ApprovalStatus Status);
+
+public interface IApprovalCallback
+{
+    string BizType { get; }
+
+    Task OnFinishedAsync(ApprovalFinishedEvent context);
+}
+
 public interface IApprovalEngine : IAppService
 {
     Task OpenFirstAsync(long requestId);
@@ -245,6 +257,8 @@ public interface IApprovalService : IAppService
     Task UpdateFlowAsync(long id, ApprovalFlowSaveDto dto);
 
     Task DeleteFlowAsync(long id);
+
+    Task SetFlowStatusAsync(long id, CommonStatus status);
 
     Task<List<ApprovalFlowOptionDto>> FlowOptionsAsync();
 
@@ -308,4 +322,29 @@ public interface ILogService : IAppService
     void SetEnabled(bool enabled);
 
     LogTargetDto Target();
+}
+
+public interface IConfigService : IAppService
+{
+    Task<PageResult<ConfigListDto>> ListAsync(ConfigQuery query);
+
+    Task<long> CreateAsync(ConfigSaveDto dto);
+
+    Task UpdateAsync(long id, ConfigSaveDto dto);
+
+    Task DeleteAsync(long id);
+
+    Task<string> SaveLogoAsync(Stream stream, string fileName, string? contentType);
+
+    Task<SiteConfigDto> GetPublicSiteAsync(string? tenantCode);
+
+    Task<SiteConfigDto> GetSiteAsync();
+
+    Task<string> GetDefaultPasswordAsync();
+
+    Task<byte[]> ExportAsync(ConfigQuery query);
+
+    Task<byte[]> TemplateAsync();
+
+    Task<ImportResultDto> ImportAsync(Stream stream);
 }

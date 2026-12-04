@@ -165,6 +165,26 @@ a.danger-link:hover,
 a.danger-link:active {
   color: var(--dreamless-danger, #ff4d4f);
 }
+a.success-link,
+a.success-link:hover,
+a.success-link:active {
+  color: #52c41a;
+}
+html[data-mode="dark"] a.success-link,
+html[data-mode="dark"] a.success-link:hover,
+html[data-mode="dark"] a.success-link:active {
+  color: #73d13d;
+}
+a.warning-link,
+a.warning-link:hover,
+a.warning-link:active {
+  color: #fa8c16;
+}
+html[data-mode="dark"] a.warning-link,
+html[data-mode="dark"] a.warning-link:hover,
+html[data-mode="dark"] a.warning-link:active {
+  color: #ffa940;
+}
 .sort-carets .on { color: var(--dreamless-primary, #1677ff); }
 .sort-rank {
   min-width: 14px;

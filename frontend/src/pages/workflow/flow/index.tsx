@@ -64,12 +64,38 @@ export default function FlowPage() {
         onCreate={() => { void show(); }}
         onEdit={(row) => { void show(row); }}
         onDelete={async (row) => { await api.delete(`/approvals/flows/${row.id}`); }}
+        actions={[
+          {
+            key: 'enable',
+            label: t('approval.enable'),
+            className: 'success-link',
+            permission: 'workflow:flow:edit',
+            visible: (row) => row.status !== 'Enabled',
+            onClick: async (row) => {
+              await api.put(`/approvals/flows/${row.id}/status`, { status: 'Enabled' });
+              message.success(t('common.saved'));
+              actionRef.current?.reload();
+            },
+          },
+          {
+            key: 'disable',
+            label: t('approval.disable'),
+            className: 'warning-link',
+            permission: 'workflow:flow:edit',
+            visible: (row) => row.status === 'Enabled',
+            onClick: async (row) => {
+              await api.put(`/approvals/flows/${row.id}/status`, { status: 'Disabled' });
+              message.success(t('common.saved'));
+              actionRef.current?.reload();
+            },
+          },
+        ]}
       />
       <ModalForm
         title={current ? t('common.edit') : t('common.create')}
         open={open}
         width={wideModal.width}
-        initialValues={current ?? { status: 'Enabled', steps: [{ ...emptyStep }] }}
+        initialValues={current ?? { status: 'Enabled', bizType: 'General', steps: [{ ...emptyStep }] }}
         modalProps={{ destroyOnHidden: true, onCancel: () => setOpen(false), styles: { body: wideModal.bodyStyle } }}
         onFinishFailed={(errorInfo) => {
           const stepError = errorInfo.errorFields.find((item) => item.name[0] === 'steps' && typeof item.name[1] === 'number');

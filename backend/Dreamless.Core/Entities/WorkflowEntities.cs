@@ -6,6 +6,7 @@ namespace Dreamless.Core.Entities;
 /// <summary>可配置的审批流程。运行时由 Elsa 按节点顺序挂起，等待人工办理。</summary>
 [SugarTable("WfFlow")]
 [SugarIndex("IX_WfFlow_Tenant_Code", nameof(TenantId), OrderByType.Asc, nameof(Code), OrderByType.Asc)]
+[SugarIndex("IX_WfFlow_Tenant_BizType", nameof(TenantId), OrderByType.Asc, nameof(BizType), OrderByType.Asc)]
 public class WfFlow : BaseTenantEntity
 {
     [SugarColumn(Length = 64, IsNullable = false)]
@@ -13,6 +14,9 @@ public class WfFlow : BaseTenantEntity
 
     [SugarColumn(Length = 64)]
     public string Name { get; set; } = string.Empty;
+
+    [SugarColumn(Length = 64)]
+    public string BizType { get; set; } = "General";
 
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 
@@ -66,9 +70,16 @@ public class WfFlowStep : BaseTenantEntity
 /// <summary>一次审批申请。InstanceId 和 BookmarkId 指向正在等待的 Elsa 实例。</summary>
 [SugarTable("WfRequest")]
 [SugarIndex("IX_WfRequest_Tenant_Applicant", nameof(TenantId), OrderByType.Asc, nameof(ApplicantId), OrderByType.Asc)]
+[SugarIndex("IX_WfRequest_Tenant_Biz", nameof(TenantId), OrderByType.Asc, nameof(BizType), OrderByType.Asc, nameof(BizId), OrderByType.Asc)]
 public class WfRequest : BaseDeptEntity
 {
     public long FlowId { get; set; }
+
+    [SugarColumn(Length = 64)]
+    public string BizType { get; set; } = "General";
+
+    [SugarColumn(IsNullable = true)]
+    public long? BizId { get; set; }
 
     [SugarColumn(Length = 120)]
     public string Title { get; set; } = string.Empty;

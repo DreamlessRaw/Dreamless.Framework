@@ -9,6 +9,7 @@ import { AuthProvider } from './auth/AuthContext';
 import i18n from './i18n';
 import { AppearanceProvider, themeColor, useAppearance } from './theme/appearance';
 import { controlHeightOf, FontSizeProvider, useFontSize } from './theme/fontSize';
+import { SiteConfigProvider } from './theme/siteConfig';
 import './styles.css';
 
 function Root() {
@@ -56,11 +57,13 @@ function ThemedApp({ language }: { language: string }) {
     >
       <Surface />
       <AntdApp>
-        <AuthProvider>
-          <BrowserRouter useTransitions={false}>
-            <App />
-          </BrowserRouter>
-        </AuthProvider>
+        <SiteConfigProvider>
+          <AuthProvider>
+            <BrowserRouter useTransitions={false}>
+              <App />
+            </BrowserRouter>
+          </AuthProvider>
+        </SiteConfigProvider>
       </AntdApp>
     </ConfigProvider>
   );

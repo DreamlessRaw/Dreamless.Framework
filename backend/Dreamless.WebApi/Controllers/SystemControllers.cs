@@ -170,14 +170,20 @@ public class FilesController(IHostEnvironment environment) : ControllerBase
 {
     [HttpGet("avatars/{name}")]
     [AllowAnonymous]
-    public IActionResult Avatar(string name)
+    public IActionResult Avatar(string name) => ServeImage("avatars", name);
+
+    [HttpGet("logos/{name}")]
+    [AllowAnonymous]
+    public IActionResult Logo(string name) => ServeImage("logos", name);
+
+    private IActionResult ServeImage(string folder, string name)
     {
         if (name.Length > 80 || Path.GetFileName(name) != name || !name.Contains('.'))
         {
             return NotFound();
         }
 
-        var path = Path.Combine(environment.ContentRootPath, "App_Data", "avatars", name);
+        var path = Path.Combine(environment.ContentRootPath, "App_Data", folder, name);
         if (!System.IO.File.Exists(path))
         {
             return NotFound();
@@ -190,9 +196,71 @@ public class FilesController(IHostEnvironment environment) : ControllerBase
             ".jpg" or ".jpeg" => "image/jpeg",
             ".webp" => "image/webp",
             ".gif" => "image/gif",
+            ".ico" => "image/x-icon",
             _ => "application/octet-stream"
         };
         return PhysicalFile(path, type);
+    }
+}
+
+[ApiController]
+[Authorize]
+[Route("api/configs")]
+public class ConfigsController(IConfigService service) : ControllerBase
+{
+    [HttpGet("public")]
+    [AllowAnonymous]
+    public Task<SiteConfigDto> Public([FromQuery] string? tenantCode) => service.GetPublicSiteAsync(tenantCode);
+
+    [HttpGet("site")]
+    public Task<SiteConfigDto> Site() => service.GetSiteAsync();
+
+    [HttpGet]
+    [HasPermission(Permissions.ConfigList)]
+    public Task<PageResult<ConfigListDto>> List([FromQuery] ConfigQuery query) => service.ListAsync(query);
+
+    [HttpPost]
+    [HasPermission(Permissions.ConfigAdd)]
+    public Task<long> Create([FromBody] ConfigSaveDto dto) => service.CreateAsync(dto);
+
+    [HttpPut("{id:long}")]
+    [HasPermission(Permissions.ConfigEdit)]
+    public Task Update(long id, [FromBody] ConfigSaveDto dto) => service.UpdateAsync(id, dto);
+
+    [HttpDelete("{id:long}")]
+    [HasPermission(Permissions.ConfigDelete)]
+    public Task Delete(long id) => service.DeleteAsync(id);
+
+    [HttpPost("logo")]
+    [HasPermission(Permissions.ConfigEdit)]
+    public async Task<IActionResult> Logo(IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { message = "请选择图片文件" });
+        }
+
+        await using var stream = file.OpenReadStream();
+        var url = await service.SaveLogoAsync(stream, file.FileName, file.ContentType);
+        return Ok(new { url });
+    }
+
+    [HttpGet("export")]
+    [HasPermission(Permissions.ConfigExport)]
+    public async Task<IActionResult> Export([FromQuery] ConfigQuery query) =>
+        File(await service.ExportAsync(query), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "configs.xlsx");
+
+    [HttpGet("import-template")]
+    [HasPermission(Permissions.ConfigImport)]
+    public async Task<IActionResult> Template() =>
+        File(await service.TemplateAsync(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "configs-template.xlsx");
+
+    [HttpPost("import")]
+    [HasPermission(Permissions.ConfigImport)]
+    public async Task<ImportResultDto> Import(IFormFile file)
+    {
+        await using var stream = file.OpenReadStream();
+        return await service.ImportAsync(stream);
     }
 }
 
@@ -208,6 +276,10 @@ public class UsersController(IUserService service) : ControllerBase
     [HttpGet("{id:long}")]
     [HasPermission(Permissions.UserList)]
     public Task<UserListDto> Get(long id) => service.GetAsync(id);
+
+    [HttpGet("default-password")]
+    [HasPermission(Permissions.UserList)]
+    public async Task<IActionResult> DefaultPassword() => Ok(new { password = await service.GetDefaultPasswordAsync() });
 
     [HttpPost]
     [HasPermission(Permissions.UserAdd)]

@@ -1,6 +1,6 @@
 import { CaretDownOutlined, CaretUpOutlined } from '@ant-design/icons';
 import { DrawerForm, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components';
-import { App, Button, InputNumber, Popconfirm, Select, Space, Switch, Upload } from 'antd';
+import { App, Button, InputNumber, Popconfirm, Select, Space, Switch, Tag, Upload } from 'antd';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type ThHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
@@ -591,6 +591,12 @@ function renderCell(column: ColumnMeta, value: unknown, yes: string, no: string)
   }
   if (column.dictCode === 'bool') return value === true || value === 'true' ? yes : no;
   const matched = column.options?.find((option) => option.value === String(value));
+  const label = matched ? matched.label : String(value);
+  if (column.dictCode === 'status') {
+    const str = String(value);
+    if (str === 'Enabled') return <Tag color="success" style={{ marginInlineEnd: 0 }}>{label}</Tag>;
+    if (str === 'Disabled') return <Tag color="error" style={{ marginInlineEnd: 0 }}>{label}</Tag>;
+  }
   if (matched) return matched.label;
   if (column.valueType === 'date') return String(value).slice(0, 10);
   if (column.valueType === 'dateTime') return String(value).replace('T', ' ').slice(0, 19);

@@ -1,6 +1,6 @@
 import { ModalForm, ProFormText, ProLayout } from '@ant-design/pro-components';
 import { Dropdown } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/api/client';
@@ -10,6 +10,7 @@ import { MessageBell, MessageProvider } from '@/components/MessageCenter';
 import { iconOf } from '@/components/icons';
 import i18n from '@/i18n';
 import { themeColor, useAppearance } from '@/theme/appearance';
+import { useSiteConfig } from '@/theme/siteConfig';
 
 export default function BasicLayout() {
   return (
@@ -22,6 +23,7 @@ export default function BasicLayout() {
 function LayoutBody() {
   const { t } = useTranslation();
   const { profile, logout, reloadProfile } = useAuth();
+  const { siteName, siteLogo, copyright, reloadSiteConfig } = useSiteConfig();
   const location = useLocation();
   const navigate = useNavigate();
   const { mode, themeKey } = useAppearance();
@@ -35,6 +37,12 @@ function LayoutBody() {
     : `color-mix(in srgb, ${color} 8%, white)`;
   const [passwordOpen, setPasswordOpen] = useState(false);
 
+  useEffect(() => {
+    if (profile?.id) {
+      void reloadSiteConfig();
+    }
+  }, [profile?.id, reloadSiteConfig]);
+
   const changeLanguage = async (language: string) => {
     localStorage.setItem('dreamless-lang', language);
     await i18n.changeLanguage(language);
@@ -44,8 +52,8 @@ function LayoutBody() {
   return (
     <>
       <ProLayout
-        title={t('app.name')}
-        logo={false}
+        title={siteName || t('app.name')}
+        logo={siteLogo ? <img src={siteLogo} alt={siteName} style={{ height: 28, width: 28, objectFit: 'contain', borderRadius: 6 }} /> : false}
         layout="mix"
         navTheme={mode === 'dark' ? 'realDark' : 'light'}
         token={{
@@ -96,6 +104,11 @@ function LayoutBody() {
           <LanguageTool key="lang" onChange={changeLanguage} />,
         ]}
         contentStyle={{ padding: 16 }}
+        footerRender={copyright ? () => (
+          <div style={{ textAlign: 'center', padding: '12px 16px', opacity: 0.65, fontSize: 12 }}>
+            {copyright}
+          </div>
+        ) : undefined}
       >
         <Outlet />
       </ProLayout>

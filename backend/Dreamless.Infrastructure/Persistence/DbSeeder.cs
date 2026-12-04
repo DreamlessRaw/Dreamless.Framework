@@ -16,6 +16,12 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
                 ALTER TABLE dbo.SysLog ADD Response NVARCHAR(MAX) NULL;
             IF OBJECT_ID(N'dbo.WfFlowStep', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.WfFlowStep', N'ApproverIds') IS NULL
                 ALTER TABLE dbo.WfFlowStep ADD ApproverIds NVARCHAR(500) NULL;
+            IF OBJECT_ID(N'dbo.WfFlow', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.WfFlow', N'BizType') IS NULL
+                ALTER TABLE dbo.WfFlow ADD BizType NVARCHAR(64) NOT NULL CONSTRAINT DF_WfFlow_BizType DEFAULT (N'General');
+            IF OBJECT_ID(N'dbo.WfRequest', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.WfRequest', N'BizType') IS NULL
+                ALTER TABLE dbo.WfRequest ADD BizType NVARCHAR(64) NOT NULL CONSTRAINT DF_WfRequest_BizType DEFAULT (N'General');
+            IF OBJECT_ID(N'dbo.WfRequest', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.WfRequest', N'BizId') IS NULL
+                ALTER TABLE dbo.WfRequest ADD BizId BIGINT NULL;
             """);
         db.CodeFirst.SetStringDefaultLength(200).InitTables(EntityTypes.All);
         await db.Ado.ExecuteCommandAsync("""
@@ -48,6 +54,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             await EnsureRoleLevels();
             await EnsureLogFeature();
             await EnsureDictFeature();
+            await EnsureConfigFeature();
             return;
         }
 
@@ -104,6 +111,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         await EnsureMessageFeature();
         await EnsureLogFeature();
         await EnsureDictFeature();
+        await EnsureConfigFeature();
         await EnsureWorkflowFeature();
     }
 
@@ -1185,6 +1193,154 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         await GrantMenus("SuperAdmin", granted);
     }
 
+    private async Task EnsureConfigFeature()
+    {
+        var system = await db.Queryable<SysMenu>().FirstAsync(m => m.Code == "system");
+        if (system != null && !await db.Queryable<SysMenu>().AnyAsync(m => m.Code == "system.config"))
+        {
+            await db.Insertable(new SysMenu
+            {
+                ParentId = system.Id,
+                Code = "system.config",
+                Name = "系统配置",
+                I18nKey = "menu.system.config",
+                Type = MenuType.Menu,
+                Path = "/system/config",
+                Component = "system/config/index",
+                Icon = "SlidersOutlined",
+                Permission = Permissions.ConfigList,
+                Sort = 9,
+                Visible = true,
+                Status = CommonStatus.Enabled
+            }).ExecuteCommandAsync();
+        }
+
+        var parent = await db.Queryable<SysMenu>().FirstAsync(m => m.Code == "system.config");
+        if (parent != null)
+        {
+            var buttons = new (string Code, string Name, string Permission, int Sort)[]
+            {
+                ("system.config.add", "新增", Permissions.ConfigAdd, 1),
+                ("system.config.edit", "编辑", Permissions.ConfigEdit, 2),
+                ("system.config.delete", "删除", Permissions.ConfigDelete, 3),
+                ("system.config.import", "导入", Permissions.ConfigImport, 4),
+                ("system.config.export", "导出", Permissions.ConfigExport, 5)
+            };
+            foreach (var button in buttons)
+            {
+                if (await db.Queryable<SysMenu>().AnyAsync(m => m.Code == button.Code))
+                {
+                    continue;
+                }
+
+                await db.Insertable(new SysMenu
+                {
+                    ParentId = parent.Id,
+                    Code = button.Code,
+                    Name = button.Name,
+                    I18nKey = $"menu.{button.Code}",
+                    Type = MenuType.Button,
+                    Permission = button.Permission,
+                    Sort = button.Sort,
+                    Visible = true,
+                    Status = CommonStatus.Enabled
+                }).ExecuteCommandAsync();
+            }
+        }
+
+        var fields = new (string Page, string Field, string Zh, string En, string Type, bool Lock, bool Visible, string? Dict, int Sort)[]
+        {
+            ("system:config", "configName", "参数名称", "Name", "text", true, true, null, 1),
+            ("system:config", "configKey", "参数键名", "Key", "text", true, true, null, 2),
+            ("system:config", "configValue", "参数键值", "Value", "text", false, true, null, 3),
+            ("system:config", "valueType", "值类型", "Value type", "select", false, true, "configValueType", 4),
+            ("system:config", "isSystem", "系统内置", "Built-in", "select", false, true, "bool", 5),
+            ("system:config", "sort", "排序", "Sort", "digit", false, true, null, 6),
+            ("system:config", "status", "状态", "Status", "select", false, true, "status", 7),
+            ("system:config", "remark", "备注", "Remark", "textarea", false, false, null, 8),
+            ("system:config", "createTime", "创建时间", "Created", "dateTime", false, false, null, 9)
+        };
+        foreach (var field in fields)
+        {
+            if (await db.Queryable<SysField>().AnyAsync(f => f.PageCode == field.Page && f.FieldName == field.Field))
+            {
+                continue;
+            }
+
+            var key = $"field.{field.Page.Replace(':', '.')}.{field.Field}";
+            var id = await db.Insertable(new SysField
+            {
+                PageCode = field.Page,
+                FieldName = field.Field,
+                DisplayName = field.Zh,
+                I18nKey = key,
+                ValueType = field.Type,
+                Sort = field.Sort,
+                LockVisible = field.Lock,
+                DefaultVisible = field.Visible,
+                DictCode = field.Dict
+            }).ExecuteReturnBigIdentityAsync();
+            await GrantField(id, field.Page, field.Field);
+            await Text(key, field.Zh, field.En);
+        }
+
+        await Text("menu.system.config", "系统配置", "Settings");
+        await Text("menu.system.config.add", "新增", "Create");
+        await Text("menu.system.config.edit", "编辑", "Edit");
+        await Text("menu.system.config.delete", "删除", "Delete");
+        await Text("menu.system.config.import", "导入", "Import");
+        await Text("menu.system.config.export", "导出", "Export");
+        await Text("page.system.config", "系统配置", "Settings");
+        await Text("dict.config.text", "文本", "Text");
+        await Text("dict.config.textarea", "多行文本", "Text area");
+        await Text("dict.config.image", "图片", "Image");
+        await Text("dict.config.password", "密码", "Password");
+        await Text("dict.config.bool", "开关", "Switch");
+        await Text("dict.config.number", "数字", "Number");
+        await Text("error.config.name", "参数名称不能为空", "Config name is required");
+        await Text("error.config.key", "参数键名不能为空", "Config key is required");
+        await Text("error.config.exists", "参数键名已存在", "Config key already exists");
+        await Text("error.config.missing", "系统配置不存在", "Config not found");
+        await Text("error.config.system", "系统内置配置不能删除", "Built-in settings cannot be deleted");
+        await Text("error.config.logoSize", "Logo 图片不能超过 2MB", "Logo image cannot exceed 2MB");
+
+        var granted = await db.Queryable<SysMenu>().Where(m => m.Code == "system.config" || m.Code.StartsWith("system.config.")).Select(m => m.Id).ToListAsync();
+        await GrantMenus("SuperAdmin", granted);
+
+        var defaults = new (string Name, string Key, string? Value, string Type, bool IsSystem, int Sort, string Remark)[]
+        {
+            ("网站名称", SystemConfigKeys.SiteName, "Dreamless", "text", true, 1, "显示在浏览器标题栏、登录页和顶部导航栏"),
+            ("网站副标题", SystemConfigKeys.SiteSubtitle, "多租户权限与低代码框架", "text", true, 2, "显示在登录页标题下方"),
+            ("网站LOGO", SystemConfigKeys.SiteLogo, "", "image", true, 3, "显示在登录页和导航栏左上角，支持 PNG/JPG/SVG"),
+            ("用户默认密码", SystemConfigKeys.DefaultPassword, "Admin@123456", "password", true, 4, "新建或批量导入用户未指定密码时使用的初始密码（至少 6 位）"),
+            ("底部版权信息", SystemConfigKeys.Copyright, "© 2026 Dreamless", "text", false, 5, "显示在后台页面底部，留空则不显示")
+        };
+        var tenants = await db.Queryable<SysTenant>().ToListAsync();
+        foreach (var tenant in tenants)
+        {
+            foreach (var item in defaults)
+            {
+                if (await db.Queryable<SysConfig>().AnyAsync(c => c.TenantId == tenant.Id && c.ConfigKey == item.Key))
+                {
+                    continue;
+                }
+
+                await db.Insertable(new SysConfig
+                {
+                    TenantId = tenant.Id,
+                    ConfigName = item.Name,
+                    ConfigKey = item.Key,
+                    ConfigValue = item.Value,
+                    ValueType = item.Type,
+                    IsSystem = item.IsSystem,
+                    Sort = item.Sort,
+                    Status = CommonStatus.Enabled,
+                    Remark = item.Remark
+                }).ExecuteCommandAsync();
+            }
+        }
+    }
+
     private async Task EnsureWorkflowFeature()
     {
         var directory = await db.Queryable<SysMenu>().FirstAsync(m => m.Code == "workflow");
@@ -1282,32 +1438,38 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         {
             ("workflow:flow", "code", "流程编码", "Code", "text", true, true, null, 1),
             ("workflow:flow", "name", "流程名称", "Name", "text", true, true, null, 2),
-            ("workflow:flow", "status", "状态", "Status", "select", false, true, "status", 3),
-            ("workflow:flow", "stepCount", "节点数", "Steps", "digit", false, true, null, 4),
-            ("workflow:flow", "remark", "备注", "Remark", "textarea", false, false, null, 5),
+            ("workflow:flow", "bizType", "业务类型", "Business type", "select", true, true, ApprovalBizTypes.DictCode, 3),
+            ("workflow:flow", "status", "状态", "Status", "select", false, true, "status", 4),
+            ("workflow:flow", "stepCount", "节点数", "Steps", "digit", false, true, null, 5),
+            ("workflow:flow", "remark", "备注", "Remark", "textarea", false, false, null, 6),
             ("workflow:request", "title", "标题", "Title", "text", true, true, null, 1),
             ("workflow:request", "content", "内容", "Content", "textarea", true, true, null, 2),
-            ("workflow:request", "flowName", "流程", "Flow", "text", false, true, null, 3),
-            ("workflow:request", "applicantName", "申请人", "Applicant", "text", false, true, null, 4),
-            ("workflow:request", "status", "状态", "Status", "select", false, true, "approvalStatus", 5),
-            ("workflow:request", "currentStep", "当前节点", "Current step", "text", false, true, null, 6),
-            ("workflow:request", "createTime", "申请时间", "Submitted", "dateTime", false, true, null, 7),
-            ("workflow:request", "finishedTime", "结束时间", "Finished", "dateTime", false, false, null, 8),
+            ("workflow:request", "bizType", "业务类型", "Business type", "select", false, true, ApprovalBizTypes.DictCode, 3),
+            ("workflow:request", "flowName", "流程", "Flow", "text", false, true, null, 4),
+            ("workflow:request", "applicantName", "申请人", "Applicant", "text", false, true, null, 5),
+            ("workflow:request", "status", "状态", "Status", "select", false, true, "approvalStatus", 6),
+            ("workflow:request", "currentStep", "当前节点", "Current step", "text", false, true, null, 7),
+            ("workflow:request", "createTime", "申请时间", "Submitted", "dateTime", false, true, null, 8),
+            ("workflow:request", "finishedTime", "结束时间", "Finished", "dateTime", false, false, null, 9),
+            ("workflow:request", "bizId", "业务单据ID", "Business ID", "digit", false, false, null, 10),
             ("workflow:task", "title", "标题", "Title", "text", true, true, null, 1),
-            ("workflow:task", "flowName", "流程", "Flow", "text", false, true, null, 2),
-            ("workflow:task", "applicantName", "申请人", "Applicant", "text", false, true, null, 3),
-            ("workflow:task", "stepName", "节点", "Step", "text", false, true, null, 4),
-            ("workflow:task", "status", "状态", "Status", "select", false, true, "approvalTaskStatus", 5),
-            ("workflow:task", "comment", "意见", "Comment", "textarea", false, true, null, 6),
-            ("workflow:task", "createTime", "到达时间", "Arrived", "dateTime", false, true, null, 7),
-            ("workflow:task", "actedTime", "办理时间", "Decided", "dateTime", false, false, null, 8),
+            ("workflow:task", "bizType", "业务类型", "Business type", "select", false, true, ApprovalBizTypes.DictCode, 2),
+            ("workflow:task", "flowName", "流程", "Flow", "text", false, true, null, 3),
+            ("workflow:task", "applicantName", "申请人", "Applicant", "text", false, true, null, 4),
+            ("workflow:task", "stepName", "节点", "Step", "text", false, true, null, 5),
+            ("workflow:task", "status", "状态", "Status", "select", false, true, "approvalTaskStatus", 6),
+            ("workflow:task", "comment", "意见", "Comment", "textarea", false, true, null, 7),
+            ("workflow:task", "createTime", "到达时间", "Arrived", "dateTime", false, true, null, 8),
+            ("workflow:task", "actedTime", "办理时间", "Decided", "dateTime", false, false, null, 9),
             ("workflow:monitor", "title", "标题", "Title", "text", true, true, null, 1),
-            ("workflow:monitor", "flowName", "流程", "Flow", "text", false, true, null, 2),
-            ("workflow:monitor", "applicantName", "申请人", "Applicant", "text", false, true, null, 3),
-            ("workflow:monitor", "status", "状态", "Status", "select", false, true, "approvalStatus", 4),
-            ("workflow:monitor", "currentStep", "当前节点", "Current step", "text", false, true, null, 5),
-            ("workflow:monitor", "createTime", "申请时间", "Submitted", "dateTime", false, true, null, 6),
-            ("workflow:monitor", "finishedTime", "结束时间", "Finished", "dateTime", false, false, null, 7)
+            ("workflow:monitor", "bizType", "业务类型", "Business type", "select", false, true, ApprovalBizTypes.DictCode, 2),
+            ("workflow:monitor", "flowName", "流程", "Flow", "text", false, true, null, 3),
+            ("workflow:monitor", "applicantName", "申请人", "Applicant", "text", false, true, null, 4),
+            ("workflow:monitor", "status", "状态", "Status", "select", false, true, "approvalStatus", 5),
+            ("workflow:monitor", "currentStep", "当前节点", "Current step", "text", false, true, null, 6),
+            ("workflow:monitor", "createTime", "申请时间", "Submitted", "dateTime", false, true, null, 7),
+            ("workflow:monitor", "finishedTime", "结束时间", "Finished", "dateTime", false, false, null, 8),
+            ("workflow:monitor", "bizId", "业务单据ID", "Business ID", "digit", false, false, null, 9)
         };
         foreach (var field in fields)
         {
@@ -1347,12 +1509,18 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         await Text("dict.approval.role", "指定角色", "Role");
         await Text("dict.approval.any", "或签", "Anyone");
         await Text("dict.approval.all", "会签", "Everyone");
+        await Text("dict.approval.biz.general", "通用申请", "General");
+        await Text("dict.approval.biz.enamelTask", "漆包任务", "Enamel task");
+        await Text("dict.approval.biz.salesPlan", "销售计划", "Sales plan");
         await Text("approval.notice.pending", "待你审批", "Waiting for your approval");
         await Text("approval.notice.approved", "审批已通过", "Request approved");
         await Text("approval.notice.rejected", "审批已驳回", "Request rejected");
         await Text("approval.notice.cancelled", "审批已撤回", "Request cancelled");
         await Text("error.approval.flow.code", "流程编码不能为空", "Flow code is required");
         await Text("error.approval.flow.name", "流程名称不能为空", "Flow name is required");
+        await Text("error.approval.flow.bizType", "请选择业务类型", "Select a business type");
+        await Text("error.approval.flow.bizTypeEnabled", "该业务类型下已存在启用的审批流程，请先停用后再启用", "An enabled approval flow already exists for this business type");
+        await Text("error.approval.flow.bizTypeMissing", "当前业务类型未启用审批流程", "No enabled approval flow for this business type");
         await Text("error.approval.flow.exists", "流程编码已存在", "Flow code already exists");
         await Text("error.approval.flow.steps", "请至少配置一个审批节点", "Add at least one approval step");
         await Text("error.approval.flow.running", "还有未结束的审批，不能修改节点", "Steps cannot change while a request is in progress");
@@ -1362,6 +1530,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         await Text("error.approval.approver", "当前节点没有可办理的审批人", "This step has nobody who can approve it");
         await Text("error.approval.request.title", "请填写 120 字以内的标题", "Enter a title of at most 120 characters");
         await Text("error.approval.request.content", "请填写 2000 字以内的内容", "Enter content of at most 2000 characters");
+        await Text("error.approval.request.duplicateBiz", "该业务单据已有进行中的审批，请勿重复提交", "This business record already has an approval in progress");
         await Text("error.approval.request.missing", "审批单不存在", "Request not found");
         await Text("error.approval.request.closed", "审批单已结束", "This request is already closed");
         await Text("error.approval.request.owner", "只能撤回自己发起的审批", "You can only cancel your own request");
@@ -1376,7 +1545,50 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         var clerkCodes = new[] { "workflow", "workflow.request", "workflow.request.add", "workflow.request.cancel", "workflow.task", "workflow.task.approve" };
         var clerkIds = await db.Queryable<SysMenu>().Where(m => clerkCodes.Contains(m.Code)).Select(m => m.Id).ToListAsync();
         await GrantMenus("Clerk", clerkIds);
+        await EnsureApprovalBizTypeDict();
         await SeedLeaveFlow();
+    }
+
+    private async Task EnsureApprovalBizTypeDict()
+    {
+        var tenants = await db.Queryable<SysTenant>().ToListAsync();
+        var items = new (string Value, string Label, int Sort)[]
+        {
+            (ApprovalBizTypes.General, "通用申请", 1),
+            (ApprovalBizTypes.EnamelTask, "漆包任务", 2),
+            (ApprovalBizTypes.SalesPlan, "销售计划", 3)
+        };
+        foreach (var tenant in tenants)
+        {
+            var dict = await db.Queryable<SysDictType>().FirstAsync(t => t.TenantId == tenant.Id && t.Code == ApprovalBizTypes.DictCode);
+            var dictId = dict?.Id ?? await db.Insertable(new SysDictType
+            {
+                TenantId = tenant.Id,
+                Code = ApprovalBizTypes.DictCode,
+                Name = "审批业务类型",
+                Sort = 10,
+                Status = CommonStatus.Enabled,
+                Remark = "控制审批流程与业务单据的绑定类型，可在字典管理中扩展"
+            }).ExecuteReturnBigIdentityAsync();
+
+            foreach (var item in items)
+            {
+                if (await db.Queryable<SysDictData>().AnyAsync(d => d.TenantId == tenant.Id && d.DictTypeId == dictId && d.Value == item.Value))
+                {
+                    continue;
+                }
+
+                await db.Insertable(new SysDictData
+                {
+                    TenantId = tenant.Id,
+                    DictTypeId = dictId,
+                    Label = item.Label,
+                    Value = item.Value,
+                    Sort = item.Sort,
+                    Status = CommonStatus.Enabled
+                }).ExecuteCommandAsync();
+            }
+        }
     }
 
     private async Task SeedLeaveFlow()
@@ -1399,6 +1611,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             TenantId = tenant.Id,
             Code = "LEAVE",
             Name = "请假审批",
+            BizType = ApprovalBizTypes.General,
             Status = CommonStatus.Enabled,
             Remark = "先由前端工程师或签，再由管理员终审。Elsa 会在每个节点挂起。"
         }).ExecuteReturnBigIdentityAsync();

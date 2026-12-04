@@ -373,6 +373,104 @@ public class PositionImportDto
     public string? Remark { get; set; }
 }
 
+public class ConfigQuery : PageQuery
+{
+    public CommonStatus? Status { get; set; }
+
+    public string? ValueType { get; set; }
+}
+
+[ExcelExporter(Name = "系统配置", ExporterHeadersFilter = typeof(InfrastructureHeaderFilter))]
+public class ConfigListDto
+{
+    [ExporterHeader(IsIgnore = true)]
+    public long Id { get; set; }
+
+    [ExporterHeader(DisplayName = "field.system.config.configName")]
+    public string ConfigName { get; set; } = string.Empty;
+
+    [ExporterHeader(DisplayName = "field.system.config.configKey")]
+    public string ConfigKey { get; set; } = string.Empty;
+
+    [ExporterHeader(DisplayName = "field.system.config.configValue")]
+    public string? ConfigValue { get; set; }
+
+    [ExporterHeader(DisplayName = "field.system.config.valueType")]
+    public string ValueType { get; set; } = "text";
+
+    [ExporterHeader(DisplayName = "field.system.config.isSystem")]
+    public bool IsSystem { get; set; }
+
+    [ExporterHeader(DisplayName = "field.system.config.sort")]
+    public int Sort { get; set; }
+
+    [ExporterHeader(DisplayName = "field.system.config.status")]
+    public CommonStatus Status { get; set; }
+
+    [ExporterHeader(DisplayName = "field.system.config.remark")]
+    public string? Remark { get; set; }
+
+    [ExporterHeader(DisplayName = "field.common.createTime", Format = "yyyy-MM-dd HH:mm:ss")]
+    public DateTime CreateTime { get; set; }
+}
+
+public class ConfigSaveDto
+{
+    [Required]
+    public string ConfigName { get; set; } = string.Empty;
+
+    [Required]
+    public string ConfigKey { get; set; } = string.Empty;
+
+    public string? ConfigValue { get; set; }
+
+    public string ValueType { get; set; } = "text";
+
+    public int Sort { get; set; } = 100;
+
+    public CommonStatus Status { get; set; } = CommonStatus.Enabled;
+
+    public string? Remark { get; set; }
+}
+
+[ExcelImporter(IsLabelingError = true, ImportHeaderFilter = typeof(InfrastructureHeaderFilter))]
+public class ConfigImportDto
+{
+    [ImporterHeader(Name = "field.system.config.configName")]
+    [Required]
+    public string ConfigName { get; set; } = string.Empty;
+
+    [ImporterHeader(Name = "field.system.config.configKey")]
+    [Required]
+    public string ConfigKey { get; set; } = string.Empty;
+
+    [ImporterHeader(Name = "field.system.config.configValue")]
+    public string? ConfigValue { get; set; }
+
+    [ImporterHeader(Name = "field.system.config.valueType")]
+    public string? ValueType { get; set; }
+
+    [ImporterHeader(Name = "field.system.config.sort")]
+    public int Sort { get; set; } = 100;
+
+    [ImporterHeader(Name = "field.system.config.status")]
+    public string? Status { get; set; }
+
+    [ImporterHeader(Name = "field.system.config.remark")]
+    public string? Remark { get; set; }
+}
+
+public class SiteConfigDto
+{
+    public string SiteName { get; set; } = "Dreamless";
+
+    public string SiteSubtitle { get; set; } = string.Empty;
+
+    public string? SiteLogo { get; set; }
+
+    public string? Copyright { get; set; }
+}
+
 public class UserQuery : PageQuery
 {
     public CommonStatus? Status { get; set; }
@@ -1389,6 +1487,8 @@ public class MessageUserOptionDto
 public class ApprovalFlowQuery : PageQuery
 {
     public CommonStatus? Status { get; set; }
+
+    public string? BizType { get; set; }
 }
 
 public class ApprovalFlowListDto
@@ -1398,6 +1498,8 @@ public class ApprovalFlowListDto
     public string Code { get; set; } = string.Empty;
 
     public string Name { get; set; } = string.Empty;
+
+    public string BizType { get; set; } = ApprovalBizTypes.General;
 
     public CommonStatus Status { get; set; }
 
@@ -1429,6 +1531,8 @@ public class ApprovalFlowSaveDto
     [Required]
     public string Name { get; set; } = string.Empty;
 
+    public string BizType { get; set; } = ApprovalBizTypes.General;
+
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 
     public string? Remark { get; set; }
@@ -1448,6 +1552,13 @@ public class ApprovalFlowOptionDto
     public string Name { get; set; } = string.Empty;
 
     public string Code { get; set; } = string.Empty;
+
+    public string BizType { get; set; } = ApprovalBizTypes.General;
+}
+
+public class ApprovalFlowStatusDto
+{
+    public CommonStatus Status { get; set; }
 }
 
 public class ApprovalUserOptionDto
@@ -1478,11 +1589,17 @@ public class ApprovalLookupsDto
 public class ApprovalRequestQuery : PageQuery
 {
     public ApprovalStatus? Status { get; set; }
+
+    public string? BizType { get; set; }
 }
 
 public class ApprovalRequestSaveDto
 {
-    public long FlowId { get; set; }
+    public long? FlowId { get; set; }
+
+    public string? BizType { get; set; }
+
+    public long? BizId { get; set; }
 
     [Required]
     public string Title { get; set; } = string.Empty;
@@ -1500,6 +1617,10 @@ public class ApprovalRequestListDto
     public string Content { get; set; } = string.Empty;
 
     public string FlowName { get; set; } = string.Empty;
+
+    public string BizType { get; set; } = ApprovalBizTypes.General;
+
+    public long? BizId { get; set; }
 
     public string ApplicantName { get; set; } = string.Empty;
 
@@ -1528,6 +1649,8 @@ public class ApprovalTaskListDto
     public string Title { get; set; } = string.Empty;
 
     public string FlowName { get; set; } = string.Empty;
+
+    public string BizType { get; set; } = ApprovalBizTypes.General;
 
     public string ApplicantName { get; set; } = string.Empty;
 
@@ -1597,6 +1720,10 @@ public class ApprovalDetailDto
     public string Content { get; set; } = string.Empty;
 
     public string FlowName { get; set; } = string.Empty;
+
+    public string BizType { get; set; } = ApprovalBizTypes.General;
+
+    public long? BizId { get; set; }
 
     public string ApplicantName { get; set; } = string.Empty;
 

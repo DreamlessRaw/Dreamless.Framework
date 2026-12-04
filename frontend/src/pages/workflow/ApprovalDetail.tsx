@@ -10,6 +10,8 @@ export type ApprovalDetailData = {
   title: string;
   content: string;
   flowName: string;
+  bizType?: string;
+  bizId?: number | null;
   applicantName: string;
   status: string;
   currentSort: number;
@@ -55,7 +57,10 @@ export function ApprovalDetail({ id, open, onClose }: { id?: number; open: boole
     <Drawer title={detail?.title || t('approval.view')} open={open} width={560} onClose={onClose} destroyOnHidden>
       {detail && (
         <>
-          <Typography.Paragraph type="secondary">{detail.flowName} · {detail.applicantName}</Typography.Paragraph>
+          <Typography.Paragraph type="secondary">
+            {detail.flowName} · {detail.applicantName}
+            {detail.bizId != null ? ` · ${t('approval.bizId')} #${detail.bizId}` : ''}
+          </Typography.Paragraph>
           <Tag color={statusColor[detail.status]}>{label('status', detail.status)}</Tag>
           <Typography.Paragraph style={{ marginTop: 16, whiteSpace: 'pre-wrap' }}>{detail.content}</Typography.Paragraph>
           <FlowCanvas>

@@ -213,6 +213,13 @@ public static class Permissions
     public const string DictEdit = "system:dict:edit";
     public const string DictDelete = "system:dict:delete";
 
+    public const string ConfigList = "system:config:list";
+    public const string ConfigAdd = "system:config:add";
+    public const string ConfigEdit = "system:config:edit";
+    public const string ConfigDelete = "system:config:delete";
+    public const string ConfigImport = "system:config:import";
+    public const string ConfigExport = "system:config:export";
+
     public const string MessageList = "message:notice:list";
     public const string MessageSend = "message:notice:send";
     public const string MessageDelete = "message:notice:delete";
@@ -230,6 +237,23 @@ public static class Permissions
     public const string TaskApprove = "workflow:task:approve";
 
     public const string MonitorList = "workflow:monitor:list";
+}
+
+public static class ApprovalBizTypes
+{
+    public const string DictCode = "approval_biz_type";
+    public const string General = "General";
+    public const string EnamelTask = "EnamelTask";
+    public const string SalesPlan = "SalesPlan";
+}
+
+public static class SystemConfigKeys
+{
+    public const string SiteName = "site.name";
+    public const string SiteSubtitle = "site.subtitle";
+    public const string SiteLogo = "site.logo";
+    public const string DefaultPassword = "user.defaultPassword";
+    public const string Copyright = "system.copyright";
 }
 
 public interface IAppService

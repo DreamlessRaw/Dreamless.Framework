@@ -61,7 +61,7 @@ export default function RequestPage() {
             return response.data.map((item) => ({ label: item.name, value: item.id }));
           }}
         />
-        <SchemaFields pageCode="workflow:request" skip={['flowName', 'applicantName', 'status', 'currentStep', 'createTime', 'finishedTime']} />
+        <SchemaFields pageCode="workflow:request" skip={['bizType', 'bizId', 'flowName', 'applicantName', 'status', 'currentStep', 'createTime', 'finishedTime']} />
       </ModalForm>
       <ApprovalDetail id={detailId} open={detailId != null} onClose={() => setDetailId(undefined)} />
     </>

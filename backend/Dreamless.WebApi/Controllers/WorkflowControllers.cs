@@ -32,6 +32,10 @@ public class ApprovalsController(IApprovalService service) : ControllerBase
     [HasPermission(Permissions.FlowDelete)]
     public Task DeleteFlow(long id) => service.DeleteFlowAsync(id);
 
+    [HttpPut("flows/{id:long}/status")]
+    [HasPermission(Permissions.FlowEdit)]
+    public Task SetFlowStatus(long id, [FromBody] ApprovalFlowStatusDto dto) => service.SetFlowStatusAsync(id, dto.Status);
+
     [HttpGet("flow-options")]
     [HasPermission(Permissions.RequestAdd)]
     public Task<List<ApprovalFlowOptionDto>> FlowOptions() => service.FlowOptionsAsync();

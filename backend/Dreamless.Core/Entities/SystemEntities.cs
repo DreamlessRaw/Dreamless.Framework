@@ -482,3 +482,30 @@ public class SysDictData : BaseTenantEntity
 
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 }
+
+/// <summary>系统参数配置，按租户隔离。</summary>
+[SugarTable("SysConfig")]
+[SugarIndex("IX_SysConfig_Tenant_Key", nameof(TenantId), OrderByType.Asc, nameof(ConfigKey), OrderByType.Asc)]
+public class SysConfig : BaseTenantEntity
+{
+    [SugarColumn(Length = 100)]
+    public string ConfigName { get; set; } = string.Empty;
+
+    [SugarColumn(Length = 100)]
+    public string ConfigKey { get; set; } = string.Empty;
+
+    [SugarColumn(Length = 2000, IsNullable = true)]
+    public string? ConfigValue { get; set; }
+
+    [SugarColumn(Length = 32)]
+    public string ValueType { get; set; } = "text";
+
+    public bool IsSystem { get; set; }
+
+    public int Sort { get; set; } = 100;
+
+    public CommonStatus Status { get; set; } = CommonStatus.Enabled;
+
+    [SugarColumn(Length = 500, IsNullable = true)]
+    public string? Remark { get; set; }
+}
