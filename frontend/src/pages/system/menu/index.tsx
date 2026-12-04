@@ -1,16 +1,20 @@
 import { ModalForm, ProFormTreeSelect } from '@ant-design/pro-components';
-import { App } from 'antd';
+import { App, Form } from 'antd';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
+import { useAuth } from '@/auth/AuthContext';
 import AdminTable, { type AdminTableRef } from '@/components/AdminTable';
+import IconPicker from '@/components/IconPicker';
 import SchemaFields, { FormCol, wideModal } from '@/components/SchemaFields';
+import { renderIcon } from '@/components/icons';
 
 type Menu = { id: number; name: string; children?: Menu[] };
 
 export default function MenuPage() {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const { reloadProfile } = useAuth();
   const actionRef = useRef<AdminTableRef>(null);
   const [open, setOpen] = useState(false);
   const [copying, setCopying] = useState(false);
@@ -34,7 +38,14 @@ export default function MenuPage() {
         }}
         onCreate={() => { setCopying(false); setCurrent(undefined); setOpen(true); }}
         onEdit={(row) => { setCopying(false); setCurrent(row); setOpen(true); }}
-        onDelete={async (row) => { await api.delete(`/menus/${row.id}`); }}
+        onDelete={async (row) => { await api.delete(`/menus/${row.id}`); await reloadProfile(); }}
+        cellRenderers={{
+          icon: (value) => {
+            const name = typeof value === 'string' ? value.trim() : '';
+            if (!name) return '-';
+            return <span className="icon-cell">{renderIcon(name)}<span>{name}</span></span>;
+          },
+        }}
         actions={[{
           key: 'copy',
           label: t('common.copy'),
@@ -62,12 +73,20 @@ export default function MenuPage() {
           message.success(t('common.saved'));
           setOpen(false);
           actionRef.current?.reload();
+          await reloadProfile();
           return true;
         }}
       >
         {copying && <p className="menu-copy-hint">{t('menu.copyHint')}</p>}
         <SchemaFields
           pageCode="system:menu"
+          renderers={{
+            icon: (column) => (
+              <Form.Item key={column.field} name={column.field} label={column.label}>
+                <IconPicker disabled={!column.canEdit} />
+              </Form.Item>
+            ),
+          }}
           extras={[{
             after: 'name',
             node: (

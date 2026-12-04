@@ -1385,3 +1385,228 @@ public class MessageUserOptionDto
 
     public string? DeptName { get; set; }
 }
+
+public class ApprovalFlowQuery : PageQuery
+{
+    public CommonStatus? Status { get; set; }
+}
+
+public class ApprovalFlowListDto
+{
+    public long Id { get; set; }
+
+    public string Code { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public CommonStatus Status { get; set; }
+
+    public int StepCount { get; set; }
+
+    public string? Remark { get; set; }
+
+    public DateTime CreateTime { get; set; }
+}
+
+public class ApprovalFlowStepDto
+{
+    public string Name { get; set; } = string.Empty;
+
+    public ApproverKind ApproverKind { get; set; } = ApproverKind.User;
+
+    public long ApproverId { get; set; }
+
+    public ApprovalSignMode SignMode { get; set; } = ApprovalSignMode.Any;
+}
+
+public class ApprovalFlowSaveDto
+{
+    [Required]
+    public string Code { get; set; } = string.Empty;
+
+    [Required]
+    public string Name { get; set; } = string.Empty;
+
+    public CommonStatus Status { get; set; } = CommonStatus.Enabled;
+
+    public string? Remark { get; set; }
+
+    public List<ApprovalFlowStepDto> Steps { get; set; } = [];
+}
+
+public class ApprovalFlowDetailDto : ApprovalFlowListDto
+{
+    public List<ApprovalFlowStepDto> Steps { get; set; } = [];
+}
+
+public class ApprovalFlowOptionDto
+{
+    public long Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Code { get; set; } = string.Empty;
+}
+
+public class ApprovalUserOptionDto
+{
+    public long Id { get; set; }
+
+    public string UserName { get; set; } = string.Empty;
+
+    public string NickName { get; set; } = string.Empty;
+}
+
+public class ApprovalRoleOptionDto
+{
+    public long Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Code { get; set; } = string.Empty;
+}
+
+public class ApprovalLookupsDto
+{
+    public List<ApprovalUserOptionDto> Users { get; set; } = [];
+
+    public List<ApprovalRoleOptionDto> Roles { get; set; } = [];
+}
+
+public class ApprovalRequestQuery : PageQuery
+{
+    public ApprovalStatus? Status { get; set; }
+}
+
+public class ApprovalRequestSaveDto
+{
+    public long FlowId { get; set; }
+
+    [Required]
+    public string Title { get; set; } = string.Empty;
+
+    [Required]
+    public string Content { get; set; } = string.Empty;
+}
+
+public class ApprovalRequestListDto
+{
+    public long Id { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    public string Content { get; set; } = string.Empty;
+
+    public string FlowName { get; set; } = string.Empty;
+
+    public string ApplicantName { get; set; } = string.Empty;
+
+    public ApprovalStatus Status { get; set; }
+
+    public string CurrentStep { get; set; } = string.Empty;
+
+    public DateTime CreateTime { get; set; }
+
+    public DateTime? FinishedTime { get; set; }
+}
+
+public class ApprovalTaskQuery : PageQuery
+{
+    public ApprovalTaskStatus? Status { get; set; }
+
+    public bool? Done { get; set; }
+}
+
+public class ApprovalTaskListDto
+{
+    public long Id { get; set; }
+
+    public long RequestId { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    public string FlowName { get; set; } = string.Empty;
+
+    public string ApplicantName { get; set; } = string.Empty;
+
+    public string StepName { get; set; } = string.Empty;
+
+    public ApprovalTaskStatus Status { get; set; }
+
+    public string? Comment { get; set; }
+
+    public DateTime CreateTime { get; set; }
+
+    public DateTime? ActedTime { get; set; }
+}
+
+public class ApprovalActDto
+{
+    public string? Comment { get; set; }
+}
+
+public class ApprovalTaskViewDto
+{
+    public long Id { get; set; }
+
+    public string AssigneeName { get; set; } = string.Empty;
+
+    public ApprovalTaskStatus Status { get; set; }
+
+    public string? Comment { get; set; }
+
+    public DateTime? ActedTime { get; set; }
+}
+
+public class ApprovalStepViewDto
+{
+    public int Sort { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public ApprovalSignMode SignMode { get; set; }
+
+    public string ApproverText { get; set; } = string.Empty;
+
+    public List<ApprovalTaskViewDto> Tasks { get; set; } = [];
+}
+
+public class ApprovalRecordDto
+{
+    public long Id { get; set; }
+
+    public string? StepName { get; set; }
+
+    public string ActorName { get; set; } = string.Empty;
+
+    public string Action { get; set; } = string.Empty;
+
+    public string? Comment { get; set; }
+
+    public DateTime CreateTime { get; set; }
+}
+
+public class ApprovalDetailDto
+{
+    public long Id { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    public string Content { get; set; } = string.Empty;
+
+    public string FlowName { get; set; } = string.Empty;
+
+    public string ApplicantName { get; set; } = string.Empty;
+
+    public ApprovalStatus Status { get; set; }
+
+    public int CurrentSort { get; set; }
+
+    public DateTime CreateTime { get; set; }
+
+    public DateTime? FinishedTime { get; set; }
+
+    public List<ApprovalStepViewDto> Steps { get; set; } = [];
+
+    public List<ApprovalRecordDto> Records { get; set; } = [];
+}

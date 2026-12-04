@@ -216,6 +216,20 @@ public static class Permissions
     public const string MessageList = "message:notice:list";
     public const string MessageSend = "message:notice:send";
     public const string MessageDelete = "message:notice:delete";
+
+    public const string FlowList = "workflow:flow:list";
+    public const string FlowAdd = "workflow:flow:add";
+    public const string FlowEdit = "workflow:flow:edit";
+    public const string FlowDelete = "workflow:flow:delete";
+
+    public const string RequestList = "workflow:request:list";
+    public const string RequestAdd = "workflow:request:add";
+    public const string RequestCancel = "workflow:request:cancel";
+
+    public const string TaskList = "workflow:task:list";
+    public const string TaskApprove = "workflow:task:approve";
+
+    public const string MonitorList = "workflow:monitor:list";
 }
 
 public interface IAppService

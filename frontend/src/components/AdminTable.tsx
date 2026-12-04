@@ -1,12 +1,53 @@
 import { CaretDownOutlined, CaretUpOutlined } from '@ant-design/icons';
 import { DrawerForm, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components';
 import { App, Button, InputNumber, Popconfirm, Select, Space, Switch, Upload } from 'antd';
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type ThHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
-import { useFontSize } from '@/theme/fontSize';
 import { clearColumnCache, usePageColumns, type ColumnMeta } from './columns';
+
+const MIN_COL_WIDTH = 40;
+const MAX_COL_WIDTH = 800;
+
+type ResizableHeaderCellProps = ThHTMLAttributes<HTMLTableCellElement> & {
+  resizeField?: string;
+  resizeTitle?: string;
+  onResizeStart?: (field: string, startX: number, startWidth: number) => void;
+  onResizeReset?: (field: string) => void;
+};
+
+function ResizableHeaderCell({ resizeField, resizeTitle, onResizeStart, onResizeReset, children, ...rest }: ResizableHeaderCellProps) {
+  if (!resizeField || !onResizeStart) {
+    return <th {...rest}>{children}</th>;
+  }
+  return (
+    <th {...rest}>
+      {children}
+      <span
+        className="col-resize-handle"
+        role="separator"
+        aria-orientation="vertical"
+        title={resizeTitle}
+        onClick={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => {
+          event.stopPropagation();
+          event.preventDefault();
+          onResizeReset?.(resizeField);
+        }}
+        onMouseDown={(event) => {
+          event.stopPropagation();
+          event.preventDefault();
+          const th = event.currentTarget.parentElement;
+          const width = th ? Math.round(th.getBoundingClientRect().width) : 120;
+          onResizeStart(resizeField, event.clientX, width);
+        }}
+      />
+    </th>
+  );
+}
+
+const TABLE_COMPONENTS = { header: { cell: ResizableHeaderCell } };
 
 export type AdminTableRef = { reload: () => void };
 
@@ -16,6 +57,7 @@ export type TableAction = {
   permission?: string;
   confirm?: string;
   className?: string;
+  visible?: (row: Record<string, unknown>) => boolean;
   onClick: (row: Record<string, unknown>) => Promise<void> | void;
 };
 
@@ -36,6 +78,7 @@ type Props = {
   actionRef?: Ref<AdminTableRef>;
   onRowClick?: (row: Record<string, unknown>) => void;
   activeRowKey?: string | number;
+  cellRenderers?: Record<string, (value: unknown, row: Record<string, unknown>, column: ColumnMeta) => ReactNode>;
 };
 
 const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, ref) {
@@ -45,8 +88,13 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
   const tableRef = useRef<ActionType>(null);
   const sortsRef = useRef<SortRule[]>([]);
   const [sorts, setSorts] = useState<SortRule[]>([]);
-  const { columns, reload } = usePageColumns(props.pageCode);
-  const { fontSize } = useFontSize();
+  const { columns, reload, updateColumns } = usePageColumns(props.pageCode);
+  const columnsRef = useRef<ColumnMeta[]>(columns);
+  columnsRef.current = columns;
+  const initializedPageRef = useRef<string | null>(null);
+  const defaultSortKeyRef = useRef<string>('');
+  const cleanupResizeRef = useRef<(() => void) | null>(null);
+  const [resizingWidths, setResizingWidths] = useState<Record<string, number>>({});
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<ColumnMeta[]>([]);
 
@@ -57,13 +105,78 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
       (props.actionRef as { current: AdminTableRef | null }).current = tableApi;
     }
   });
+  useEffect(() => () => {
+    cleanupResizeRef.current?.();
+  }, []);
   useEffect(() => {
     if (columns.length === 0) return;
     const next = defaultSorts(columns);
+    const sortKey = next.map((item) => `${item.field}:${item.order}`).join(',');
+    const shouldReload = initializedPageRef.current !== props.pageCode || defaultSortKeyRef.current !== sortKey;
+    initializedPageRef.current = props.pageCode;
+    defaultSortKeyRef.current = sortKey;
+    if (!shouldReload) return;
     sortsRef.current = next;
     setSorts(next);
     tableRef.current?.reload();
-  }, [columns]);
+  }, [columns, props.pageCode]);
+
+  const persistColumnWidth = async (field: string, width: number | null) => {
+    const next = columnsRef.current.map((column) => column.field === field ? { ...column, width } : column);
+    columnsRef.current = next;
+    updateColumns(() => next);
+    try {
+      await api.put(`/meta/pages/${encodeURIComponent(props.pageCode)}/columns`, toColumnPayload(next));
+    } catch {
+      clearColumnCache(props.pageCode);
+      void reload();
+    }
+  };
+
+  const handleResizeStart = (field: string, startX: number, startWidth: number) => {
+    cleanupResizeRef.current?.();
+    let lastWidth = clampWidth(startWidth);
+    let moved = false;
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMouseMove = (event: MouseEvent) => {
+      const nextWidth = clampWidth(startWidth + (event.clientX - startX));
+      if (nextWidth !== lastWidth) moved = true;
+      lastWidth = nextWidth;
+      setResizingWidths((current) => ({ ...current, [field]: nextWidth }));
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      cleanupResizeRef.current = null;
+    };
+
+    const onMouseUp = () => {
+      cleanup();
+      setResizingWidths((current) => {
+        if (!(field in current)) return current;
+        const { [field]: _, ...rest } = current;
+        return rest;
+      });
+      if (moved) {
+        void persistColumnWidth(field, lastWidth);
+      }
+    };
+
+    cleanupResizeRef.current = cleanup;
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
+
+  const handleResizeReset = (field: string) => {
+    void persistColumnWidth(field, null);
+  };
 
   const tableColumns: ProColumns[] = [
     { title: t('common.keyword'), dataIndex: 'keyword', hideInTable: true },
@@ -71,35 +184,64 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
       const sortable = column.valueType !== 'image';
       const rank = sorts.findIndex((item) => item.field === column.field);
       const order = rank >= 0 ? sorts[rank].order : undefined;
+      const customWidth = resizingWidths[column.field] ?? (column.width && column.width > 0 ? column.width : undefined);
       const valueEnum = column.options?.length
         ? Object.fromEntries(column.options.map((option) => [String(option.value), { text: option.label }]))
         : undefined;
       return {
-        title: (_schema: unknown, type?: string) => type === 'form' || !sortable ? column.label : (
-          <button
-            type="button"
-            className="sort-header"
-            title={rank < 0 ? t('common.sortAdd') : order === 'ascend' ? t('common.sortDesc') : t('common.sortClear')}
-            onClick={() => cycle(column.field)}
-          >
-            <span>{column.label}</span>
-            <span className="sort-carets" aria-hidden="true">
-              <CaretUpOutlined className={order === 'ascend' ? 'on' : ''} />
-              <CaretDownOutlined className={order === 'descend' ? 'on' : ''} />
-            </span>
-            {rank >= 0 ? <span className="sort-rank">{rank + 1}</span> : null}
-          </button>
-        ),
+        title: (_schema: unknown, type?: string) => {
+          if (type === 'form') return column.label;
+          const inner = sortable ? (
+            <button
+              type="button"
+              className="sort-header"
+              title={rank < 0 ? t('common.sortAdd') : order === 'ascend' ? t('common.sortDesc') : t('common.sortClear')}
+              onClick={() => cycle(column.field)}
+            >
+              <span className="sort-header-label">{column.label}</span>
+              <span className="sort-carets" aria-hidden="true">
+                <CaretUpOutlined className={order === 'ascend' ? 'on' : ''} />
+                <CaretDownOutlined className={order === 'descend' ? 'on' : ''} />
+              </span>
+              {rank >= 0 ? <span className="sort-rank">{rank + 1}</span> : null}
+            </button>
+          ) : (
+            <span className="sort-header-label" title={column.label}>{column.label}</span>
+          );
+          return customWidth != null ? <div className="admin-header-fixed">{inner}</div> : inner;
+        },
         dataIndex: column.field,
         valueType: searchValueType(column),
         valueEnum,
-        width: columnWidth(column, fontSize),
+        width: customWidth,
         colSize: column.valueType === 'date' || column.valueType === 'dateTime' ? 2 : undefined,
-        onCell: () => column.valueType === 'date' || column.valueType === 'dateTime' ? { style: { whiteSpace: 'nowrap' } } : {},
+        onHeaderCell: () => ({
+          style: customWidth != null
+            ? { width: customWidth, minWidth: customWidth, maxWidth: customWidth, whiteSpace: 'nowrap' }
+            : { whiteSpace: 'nowrap' },
+          resizeField: column.field,
+          resizeTitle: t('common.resizeHint'),
+          onResizeStart: handleResizeStart,
+          onResizeReset: handleResizeReset,
+        }) as ThHTMLAttributes<HTMLTableCellElement>,
+        onCell: () => customWidth != null
+          ? { style: { width: customWidth, minWidth: customWidth, maxWidth: customWidth } }
+          : { style: { whiteSpace: 'nowrap' } },
         fixed: column.fixed || undefined,
         hideInSearch: !column.canView || column.valueType === 'image',
         hideInTable: !column.visible,
-        render: (_: unknown, row: Record<string, unknown>) => renderCell(column, row[column.field], t('common.yes'), t('common.no')),
+        render: (_: unknown, row: Record<string, unknown>) => {
+          const custom = props.cellRenderers?.[column.field];
+          const content = custom
+            ? custom(row[column.field], row, column)
+            : renderCell(column, row[column.field], t('common.yes'), t('common.no'));
+          if (customWidth == null) return content;
+          return (
+            <div className="admin-cell-fixed" title={typeof content === 'string' ? content : undefined}>
+              {content}
+            </div>
+          );
+        },
       } as ProColumns;
     }),
     {
@@ -114,7 +256,7 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
             <a className="danger-link">{t('common.delete')}</a>
           </Popconfirm>
         ) : null,
-        ...(props.actions ?? []).filter((action) => can(action.permission)).map((action) => action.confirm ? (
+        ...(props.actions ?? []).filter((action) => can(action.permission) && (action.visible?.(row) ?? true)).map((action) => action.confirm ? (
           <Popconfirm key={action.key} title={action.confirm} onConfirm={() => action.onClick(row)}>
             <a className={action.className}>{action.label}</a>
           </Popconfirm>
@@ -152,6 +294,7 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
         actionRef={tableRef}
         headerTitle={props.headerTitle}
         columns={tableColumns}
+        components={TABLE_COMPONENTS}
         search={{ labelWidth: 'auto' }}
         scroll={{ x: 'max-content' }}
         dateFormatter="string"
@@ -215,18 +358,10 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
       <DrawerForm
         title={t('common.columns')}
         open={open}
-        width={720}
+        width={820}
         onOpenChange={setOpen}
         onFinish={async () => {
-          await api.put(`/meta/pages/${encodeURIComponent(props.pageCode)}/columns`, draft.map((column) => ({
-            field: column.field,
-            visible: column.lockVisible || column.visible,
-            sort: column.sort,
-            width: column.width,
-            fixed: column.fixed,
-            sortOrder: column.sortOrder || null,
-            sortRank: column.sortOrder ? column.sortRank ?? 1 : null,
-          })));
+          await api.put(`/meta/pages/${encodeURIComponent(props.pageCode)}/columns`, toColumnPayload(draft));
           clearColumnCache(props.pageCode);
           await reload();
           message.success(t('common.saved'));
@@ -234,18 +369,28 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
         }}
       >
         <Space direction="vertical" style={{ width: '100%' }} size={12}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(88px, 1fr) 52px 72px 96px 168px', gap: 8, opacity: 0.65, fontSize: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(96px, 1fr) 52px 72px 88px 96px 168px', gap: 8, opacity: 0.65, fontSize: 12 }}>
             <span />
             <span>{t('common.visible')}</span>
             <span>{t('common.columnOrder')}</span>
+            <span>{t('common.width')}</span>
             <span>{t('common.fixed')}</span>
             <span>{t('common.defaultSort')}</span>
           </div>
           {draft.map((column, index) => (
-            <div key={column.field} style={{ display: 'grid', gridTemplateColumns: 'minmax(88px, 1fr) 52px 72px 96px 168px', gap: 8, alignItems: 'center' }}>
+            <div key={column.field} style={{ display: 'grid', gridTemplateColumns: 'minmax(96px, 1fr) 52px 72px 88px 96px 168px', gap: 8, alignItems: 'center' }}>
               <span>{column.label}</span>
               <Switch checked={column.lockVisible || column.visible} disabled={column.lockVisible} onChange={(checked) => update(index, { visible: checked })} />
               <InputNumber min={0} max={9999} value={column.sort} onChange={(value) => update(index, { sort: Number(value || 0) })} />
+              <InputNumber
+                min={MIN_COL_WIDTH}
+                max={MAX_COL_WIDTH}
+                step={10}
+                placeholder={t('common.auto')}
+                value={column.width ?? null}
+                style={{ width: '100%' }}
+                onChange={(value) => update(index, { width: typeof value === 'number' ? Math.round(value) : null })}
+              />
               <Select
                 value={column.fixed || ''}
                 options={[
@@ -303,11 +448,20 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
   }
 });
 
-function columnWidth(column: ColumnMeta, fontSize: number) {
-  const scale = fontSize / 14;
-  const floor = column.valueType === 'dateTime' ? 200 : column.valueType === 'date' ? 128 : 0;
-  const base = column.width ?? floor;
-  return base ? Math.round(base * scale) : undefined;
+function clampWidth(width: number) {
+  return Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, Math.round(width)));
+}
+
+function toColumnPayload(list: ColumnMeta[]) {
+  return list.map((column) => ({
+    field: column.field,
+    visible: column.lockVisible || column.visible,
+    sort: column.sort,
+    width: column.width ?? null,
+    fixed: column.fixed || null,
+    sortOrder: column.sortOrder || null,
+    sortRank: column.sortOrder ? column.sortRank ?? 1 : null,
+  }));
 }
 
 function searchValueType(column: ColumnMeta): 'text' | 'select' | 'digit' | 'dateRange' {

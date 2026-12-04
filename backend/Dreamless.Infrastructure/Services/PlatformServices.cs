@@ -341,6 +341,30 @@ public sealed class MetaService(ISqlSugarClient db, ICurrentUser current, IField
                 new OptionDto { Value = "true", Label = await l10n.T("dict.bool.yes", "是") },
                 new OptionDto { Value = "false", Label = await l10n.T("dict.bool.no", "否") }
             ],
+            "approvalStatus" =>
+            [
+                new OptionDto { Value = nameof(ApprovalStatus.Running), Label = await l10n.T("dict.approval.running", "审批中") },
+                new OptionDto { Value = nameof(ApprovalStatus.Approved), Label = await l10n.T("dict.approval.approved", "已通过") },
+                new OptionDto { Value = nameof(ApprovalStatus.Rejected), Label = await l10n.T("dict.approval.rejected", "已驳回") },
+                new OptionDto { Value = nameof(ApprovalStatus.Cancelled), Label = await l10n.T("dict.approval.cancelled", "已撤回") }
+            ],
+            "approvalTaskStatus" =>
+            [
+                new OptionDto { Value = nameof(ApprovalTaskStatus.Pending), Label = await l10n.T("dict.approval.pending", "待办理") },
+                new OptionDto { Value = nameof(ApprovalTaskStatus.Approved), Label = await l10n.T("dict.approval.approved", "已通过") },
+                new OptionDto { Value = nameof(ApprovalTaskStatus.Rejected), Label = await l10n.T("dict.approval.rejected", "已驳回") },
+                new OptionDto { Value = nameof(ApprovalTaskStatus.Skipped), Label = await l10n.T("dict.approval.skipped", "已跳过") }
+            ],
+            "approverKind" =>
+            [
+                new OptionDto { Value = nameof(ApproverKind.User), Label = await l10n.T("dict.approval.user", "指定用户") },
+                new OptionDto { Value = nameof(ApproverKind.Role), Label = await l10n.T("dict.approval.role", "指定角色") }
+            ],
+            "approvalSign" =>
+            [
+                new OptionDto { Value = nameof(ApprovalSignMode.Any), Label = await l10n.T("dict.approval.any", "或签") },
+                new OptionDto { Value = nameof(ApprovalSignMode.All), Label = await l10n.T("dict.approval.all", "会签") }
+            ],
             _ => []
         };
     }

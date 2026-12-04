@@ -1,0 +1,14 @@
+{
+  "id": "dreamless-starter",
+  "name": "Dreamless Starter",
+  "font_family": "iconfont",
+  "css_prefix_text": "icon-",
+  "glyphs": [
+    { "icon_id": "1", "name": "工厂", "font_class": "factory" },
+    { "icon_id": "2", "name": "仓库", "font_class": "warehouse" },
+    { "icon_id": "3", "name": "流程引擎", "font_class": "workflow" },
+    { "icon_id": "4", "name": "大屏监控", "font_class": "monitor" },
+    { "icon_id": "5", "name": "物料模型", "font_class": "cube" },
+    { "icon_id": "6", "name": "认证徽章", "font_class": "badge" }
+  ]
+}

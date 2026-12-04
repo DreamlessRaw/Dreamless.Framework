@@ -41,6 +41,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         {
             await EnsurePositionFeature();
             await EnsureMessageFeature();
+            await EnsureWorkflowFeature();
             await EnsureBaseCodes();
             await EnsureRoleLevels();
             await EnsureLogFeature();
@@ -101,6 +102,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         await EnsureMessageFeature();
         await EnsureLogFeature();
         await EnsureDictFeature();
+        await EnsureWorkflowFeature();
     }
 
     private async Task<long> Dept(long tenantId, long parentId, string name, string code, int sort) =>
@@ -1179,6 +1181,251 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
 
         var granted = await db.Queryable<SysMenu>().Where(m => m.Code == "system.dict" || m.Code.StartsWith("system.dict.")).Select(m => m.Id).ToListAsync();
         await GrantMenus("SuperAdmin", granted);
+    }
+
+    private async Task EnsureWorkflowFeature()
+    {
+        var directory = await db.Queryable<SysMenu>().FirstAsync(m => m.Code == "workflow");
+        if (directory == null)
+        {
+            var id = await db.Insertable(new SysMenu
+            {
+                ParentId = 0,
+                Code = "workflow",
+                Name = "审批中心",
+                I18nKey = "menu.workflow",
+                Type = MenuType.Directory,
+                Path = "/workflow",
+                Icon = "AuditOutlined",
+                Sort = 5,
+                Visible = true,
+                Status = CommonStatus.Enabled
+            }).ExecuteReturnBigIdentityAsync();
+            directory = await db.Queryable<SysMenu>().InSingleAsync(id);
+        }
+
+        var pages = new (string Code, string Name, string En, string Path, string Component, string Icon, string Permission, int Sort)[]
+        {
+            ("workflow.flow", "审批流程", "Approval flows", "/workflow/flow", "workflow/flow/index", "ApartmentOutlined", Permissions.FlowList, 1),
+            ("workflow.request", "我的申请", "My requests", "/workflow/request", "workflow/request/index", "FileTextOutlined", Permissions.RequestList, 2),
+            ("workflow.task", "待办审批", "Approvals", "/workflow/task", "workflow/task/index", "CheckSquareOutlined", Permissions.TaskList, 3),
+            ("workflow.monitor", "审批监控", "Approval monitor", "/workflow/monitor", "workflow/monitor/index", "NodeIndexOutlined", Permissions.MonitorList, 4)
+        };
+        foreach (var page in pages)
+        {
+            if (await db.Queryable<SysMenu>().AnyAsync(m => m.Code == page.Code))
+            {
+                continue;
+            }
+
+            await db.Insertable(new SysMenu
+            {
+                ParentId = directory!.Id,
+                Code = page.Code,
+                Name = page.Name,
+                I18nKey = $"menu.{page.Code}",
+                Type = MenuType.Menu,
+                Path = page.Path,
+                Component = page.Component,
+                Icon = page.Icon,
+                Permission = page.Permission,
+                Sort = page.Sort,
+                Visible = true,
+                Status = CommonStatus.Enabled
+            }).ExecuteCommandAsync();
+            await Text($"menu.{page.Code}", page.Name, page.En);
+            await Text($"page.{page.Code}", page.Name, page.En);
+        }
+
+        await Text("menu.workflow", "审批中心", "Approvals");
+        var buttons = new (string Parent, string Action, string Zh, string En, string Permission)[]
+        {
+            ("workflow.flow", "add", "新增", "Create", Permissions.FlowAdd),
+            ("workflow.flow", "edit", "编辑", "Edit", Permissions.FlowEdit),
+            ("workflow.flow", "delete", "删除", "Delete", Permissions.FlowDelete),
+            ("workflow.request", "add", "发起", "Submit", Permissions.RequestAdd),
+            ("workflow.request", "cancel", "撤回", "Cancel", Permissions.RequestCancel),
+            ("workflow.task", "approve", "办理", "Decide", Permissions.TaskApprove)
+        };
+        foreach (var button in buttons)
+        {
+            var code = $"{button.Parent}.{button.Action}";
+            if (await db.Queryable<SysMenu>().AnyAsync(m => m.Code == code))
+            {
+                continue;
+            }
+
+            var parent = await db.Queryable<SysMenu>().FirstAsync(m => m.Code == button.Parent);
+            if (parent == null)
+            {
+                continue;
+            }
+
+            await db.Insertable(new SysMenu
+            {
+                ParentId = parent.Id,
+                Code = code,
+                Name = button.Zh,
+                I18nKey = $"menu.{code}",
+                Type = MenuType.Button,
+                Permission = button.Permission,
+                Sort = button.Action switch { "add" => 1, "edit" or "cancel" => 2, "approve" => 1, _ => 3 },
+                Visible = true,
+                Status = CommonStatus.Enabled
+            }).ExecuteCommandAsync();
+            await Text($"menu.{code}", button.Zh, button.En);
+        }
+
+        var fields = new (string Page, string Field, string Zh, string En, string Type, bool Lock, bool Visible, string? Dict, int Sort)[]
+        {
+            ("workflow:flow", "code", "流程编码", "Code", "text", true, true, null, 1),
+            ("workflow:flow", "name", "流程名称", "Name", "text", true, true, null, 2),
+            ("workflow:flow", "status", "状态", "Status", "select", false, true, "status", 3),
+            ("workflow:flow", "stepCount", "节点数", "Steps", "digit", false, true, null, 4),
+            ("workflow:flow", "remark", "备注", "Remark", "textarea", false, false, null, 5),
+            ("workflow:request", "title", "标题", "Title", "text", true, true, null, 1),
+            ("workflow:request", "content", "内容", "Content", "textarea", true, true, null, 2),
+            ("workflow:request", "flowName", "流程", "Flow", "text", false, true, null, 3),
+            ("workflow:request", "applicantName", "申请人", "Applicant", "text", false, true, null, 4),
+            ("workflow:request", "status", "状态", "Status", "select", false, true, "approvalStatus", 5),
+            ("workflow:request", "currentStep", "当前节点", "Current step", "text", false, true, null, 6),
+            ("workflow:request", "createTime", "申请时间", "Submitted", "dateTime", false, true, null, 7),
+            ("workflow:request", "finishedTime", "结束时间", "Finished", "dateTime", false, false, null, 8),
+            ("workflow:task", "title", "标题", "Title", "text", true, true, null, 1),
+            ("workflow:task", "flowName", "流程", "Flow", "text", false, true, null, 2),
+            ("workflow:task", "applicantName", "申请人", "Applicant", "text", false, true, null, 3),
+            ("workflow:task", "stepName", "节点", "Step", "text", false, true, null, 4),
+            ("workflow:task", "status", "状态", "Status", "select", false, true, "approvalTaskStatus", 5),
+            ("workflow:task", "comment", "意见", "Comment", "textarea", false, true, null, 6),
+            ("workflow:task", "createTime", "到达时间", "Arrived", "dateTime", false, true, null, 7),
+            ("workflow:task", "actedTime", "办理时间", "Decided", "dateTime", false, false, null, 8),
+            ("workflow:monitor", "title", "标题", "Title", "text", true, true, null, 1),
+            ("workflow:monitor", "flowName", "流程", "Flow", "text", false, true, null, 2),
+            ("workflow:monitor", "applicantName", "申请人", "Applicant", "text", false, true, null, 3),
+            ("workflow:monitor", "status", "状态", "Status", "select", false, true, "approvalStatus", 4),
+            ("workflow:monitor", "currentStep", "当前节点", "Current step", "text", false, true, null, 5),
+            ("workflow:monitor", "createTime", "申请时间", "Submitted", "dateTime", false, true, null, 6),
+            ("workflow:monitor", "finishedTime", "结束时间", "Finished", "dateTime", false, false, null, 7)
+        };
+        foreach (var field in fields)
+        {
+            if (await db.Queryable<SysField>().AnyAsync(f => f.PageCode == field.Page && f.FieldName == field.Field))
+            {
+                continue;
+            }
+
+            var key = $"field.{field.Page.Replace(':', '.')}.{field.Field}";
+            var id = await db.Insertable(new SysField
+            {
+                PageCode = field.Page,
+                FieldName = field.Field,
+                DisplayName = field.Zh,
+                I18nKey = key,
+                ValueType = field.Type,
+                Sort = field.Sort,
+                LockVisible = field.Lock,
+                DefaultVisible = field.Visible,
+                DictCode = field.Dict
+            }).ExecuteReturnBigIdentityAsync();
+            await GrantField(id, field.Page, field.Field);
+            await Text(key, field.Zh, field.En);
+        }
+
+        await Text("page.workflow.flow", "审批流程", "Approval flows");
+        await Text("page.workflow.request", "我的申请", "My requests");
+        await Text("page.workflow.task", "待办审批", "Approvals");
+        await Text("page.workflow.monitor", "审批监控", "Approval monitor");
+        await Text("dict.approval.running", "审批中", "In progress");
+        await Text("dict.approval.approved", "已通过", "Approved");
+        await Text("dict.approval.rejected", "已驳回", "Rejected");
+        await Text("dict.approval.cancelled", "已撤回", "Cancelled");
+        await Text("dict.approval.pending", "待办理", "Pending");
+        await Text("dict.approval.skipped", "已跳过", "Skipped");
+        await Text("dict.approval.user", "指定用户", "User");
+        await Text("dict.approval.role", "指定角色", "Role");
+        await Text("dict.approval.any", "或签", "Anyone");
+        await Text("dict.approval.all", "会签", "Everyone");
+        await Text("approval.notice.pending", "待你审批", "Waiting for your approval");
+        await Text("approval.notice.approved", "审批已通过", "Request approved");
+        await Text("approval.notice.rejected", "审批已驳回", "Request rejected");
+        await Text("approval.notice.cancelled", "审批已撤回", "Request cancelled");
+        await Text("error.approval.flow.code", "流程编码不能为空", "Flow code is required");
+        await Text("error.approval.flow.name", "流程名称不能为空", "Flow name is required");
+        await Text("error.approval.flow.exists", "流程编码已存在", "Flow code already exists");
+        await Text("error.approval.flow.steps", "请至少配置一个审批节点", "Add at least one approval step");
+        await Text("error.approval.flow.running", "还有未结束的审批，不能修改节点", "Steps cannot change while a request is in progress");
+        await Text("error.approval.flow.inUse", "还有未结束的审批，不能删除", "The flow still has a request in progress");
+        await Text("error.approval.flow.missing", "审批流程不存在", "Approval flow not found");
+        await Text("error.approval.flow.disabled", "审批流程已停用", "This approval flow is disabled");
+        await Text("error.approval.approver", "当前节点没有可办理的审批人", "This step has nobody who can approve it");
+        await Text("error.approval.request.title", "请填写 120 字以内的标题", "Enter a title of at most 120 characters");
+        await Text("error.approval.request.content", "请填写 2000 字以内的内容", "Enter content of at most 2000 characters");
+        await Text("error.approval.request.missing", "审批单不存在", "Request not found");
+        await Text("error.approval.request.closed", "审批单已结束", "This request is already closed");
+        await Text("error.approval.request.owner", "只能撤回自己发起的审批", "You can only cancel your own request");
+        await Text("error.approval.task.missing", "待办不存在", "Task not found");
+        await Text("error.approval.task.owner", "这不是你的待办", "This task is not assigned to you");
+        await Text("error.approval.task.closed", "这条待办已经办理过", "This task is already decided");
+        await Text("error.approval.comment", "意见请控制在 500 字以内", "Keep the comment within 500 characters");
+        await Text("error.approval.engine", "审批流程没有启动", "The approval workflow did not start");
+
+        var menuIds = await db.Queryable<SysMenu>().Where(m => m.Code == "workflow" || m.Code.StartsWith("workflow.")).Select(m => m.Id).ToListAsync();
+        await GrantMenus("SuperAdmin", menuIds);
+        var clerkCodes = new[] { "workflow", "workflow.request", "workflow.request.add", "workflow.request.cancel", "workflow.task", "workflow.task.approve" };
+        var clerkIds = await db.Queryable<SysMenu>().Where(m => clerkCodes.Contains(m.Code)).Select(m => m.Id).ToListAsync();
+        await GrantMenus("Clerk", clerkIds);
+        await SeedLeaveFlow();
+    }
+
+    private async Task SeedLeaveFlow()
+    {
+        var tenant = await db.Queryable<SysTenant>().FirstAsync(t => t.Code == "default");
+        if (tenant == null || await db.Queryable<WfFlow>().AnyAsync(flow => flow.Code == "LEAVE"))
+        {
+            return;
+        }
+
+        var admin = await db.Queryable<SysUser>().FirstAsync(user => user.UserName == "admin");
+        var fe = await db.Queryable<SysUser>().FirstAsync(user => user.UserName == "fe");
+        if (admin == null)
+        {
+            return;
+        }
+
+        var flowId = await db.Insertable(new WfFlow
+        {
+            TenantId = tenant.Id,
+            Code = "LEAVE",
+            Name = "请假审批",
+            Status = CommonStatus.Enabled,
+            Remark = "先由前端工程师或签，再由管理员终审。Elsa 会在每个节点挂起。"
+        }).ExecuteReturnBigIdentityAsync();
+        var steps = new List<WfFlowStep>();
+        if (fe != null)
+        {
+            steps.Add(new WfFlowStep
+            {
+                TenantId = tenant.Id,
+                FlowId = flowId,
+                Sort = 1,
+                Name = "部门初审",
+                ApproverKind = ApproverKind.User,
+                ApproverId = fe.Id,
+                SignMode = ApprovalSignMode.Any
+            });
+        }
+
+        steps.Add(new WfFlowStep
+        {
+            TenantId = tenant.Id,
+            FlowId = flowId,
+            Sort = steps.Count + 1,
+            Name = "总经理审批",
+            ApproverKind = ApproverKind.User,
+            ApproverId = admin.Id,
+            SignMode = ApprovalSignMode.Any
+        });
+        await db.Insertable(steps).ExecuteCommandAsync();
     }
 
     private async Task GrantField(long fieldId, string page, string field)

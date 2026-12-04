@@ -11,7 +11,7 @@ export type ColumnMeta = {
   canExport: boolean;
   visible: boolean;
   sort: number;
-  width?: number;
+  width?: number | null;
   fixed?: 'left' | 'right' | null;
   sortOrder?: 'asc' | 'desc' | null;
   sortRank?: number | null;
@@ -46,6 +46,15 @@ export function usePageColumns(pageCode: string) {
     }
   }, [pageCode]);
 
+  const updateColumns = useCallback((updater: (current: ColumnMeta[]) => ColumnMeta[]) => {
+    const key = `${pageCode}:${i18n.language}`;
+    setColumns((current) => {
+      const next = updater(current);
+      cache.set(key, next);
+      return next;
+    });
+  }, [pageCode]);
+
   useEffect(() => {
     const key = `${pageCode}:${i18n.language}`;
     const cached = cache.get(key);
@@ -56,5 +65,5 @@ export function usePageColumns(pageCode: string) {
     void reload();
   }, [pageCode, reload, i18n.language]);
 
-  return { columns, loading, reload };
+  return { columns, loading, reload, updateColumns };
 }

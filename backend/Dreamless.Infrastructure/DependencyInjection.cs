@@ -2,6 +2,7 @@ using Dreamless.Infrastructure.CodeGen;
 using Dreamless.Infrastructure.Identity;
 using Dreamless.Infrastructure.Logging;
 using Dreamless.Infrastructure.Persistence;
+using Dreamless.Infrastructure.Workflows;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -35,6 +36,7 @@ public static class DependencyInjection
         }
 
         services.AddAuthorization();
+        services.AddDreamlessWorkflows(configuration);
         return services;
     }
 

@@ -225,6 +225,46 @@ public interface ICrudEngine : IAppService
         where TImport : class, new();
 }
 
+public interface IApprovalEngine : IAppService
+{
+    Task OpenFirstAsync(long requestId);
+
+    Task<bool> OpenNextAsync(long requestId);
+
+    Task FinishAsync(long requestId, string decision);
+}
+
+public interface IApprovalService : IAppService
+{
+    Task<PageResult<ApprovalFlowListDto>> ListFlowsAsync(ApprovalFlowQuery query);
+
+    Task<ApprovalFlowDetailDto> GetFlowAsync(long id);
+
+    Task<long> CreateFlowAsync(ApprovalFlowSaveDto dto);
+
+    Task UpdateFlowAsync(long id, ApprovalFlowSaveDto dto);
+
+    Task DeleteFlowAsync(long id);
+
+    Task<List<ApprovalFlowOptionDto>> FlowOptionsAsync();
+
+    Task<ApprovalLookupsDto> LookupsAsync();
+
+    Task<PageResult<ApprovalRequestListDto>> ListMineAsync(ApprovalRequestQuery query);
+
+    Task<PageResult<ApprovalRequestListDto>> MonitorAsync(ApprovalRequestQuery query);
+
+    Task<ApprovalDetailDto> DetailAsync(long id);
+
+    Task<long> SubmitAsync(ApprovalRequestSaveDto dto);
+
+    Task CancelAsync(long id);
+
+    Task<PageResult<ApprovalTaskListDto>> TasksAsync(ApprovalTaskQuery query);
+
+    Task ActAsync(long taskId, bool approve, ApprovalActDto dto);
+}
+
 public interface IDictService : IAppService
 {
     Task<PageResult<DictTypeListDto>> ListTypesAsync(DictTypeQuery query);

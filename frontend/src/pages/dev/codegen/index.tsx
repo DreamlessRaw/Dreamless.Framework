@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
+import IconPicker from '@/components/IconPicker';
 import { FormCol, FormGrid } from '@/components/SchemaFields';
 
 type TableInfo = { name: string; description?: string };
@@ -191,7 +192,11 @@ export default function CodegenPage() {
           <FormCol><ProFormText name="entity" label={t('codegen.entity')} rules={[{ required: true }]} /></FormCol>
           <FormCol><ProFormText name="module" label={t('codegen.module')} rules={[{ required: true }]} /></FormCol>
           <FormCol><ProFormText name="title" label={t('codegen.title')} rules={[{ required: true }]} /></FormCol>
-          <FormCol><ProFormText name="icon" label={t('codegen.icon')} rules={[{ required: true }]} /></FormCol>
+          <FormCol>
+            <Form.Item name="icon" label={t('codegen.icon')} rules={[{ required: true }]}>
+              <IconPicker />
+            </Form.Item>
+          </FormCol>
           <FormCol><ProFormSwitch name="overwrite" label={t('codegen.overwrite')} /></FormCol>
         </FormGrid>
         <div style={{ marginBottom: 8 }}>{t('codegen.buttons')}</div>
