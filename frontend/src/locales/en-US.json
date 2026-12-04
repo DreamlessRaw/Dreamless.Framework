@@ -186,7 +186,18 @@
     "status": { "Running": "In progress", "Approved": "Approved", "Rejected": "Rejected", "Cancelled": "Cancelled" },
     "task": { "Pending": "Pending", "Approved": "Approved", "Rejected": "Rejected", "Skipped": "Skipped" },
     "sign": { "Any": "Anyone", "All": "Everyone" },
-    "action": { "Submit": "Submitted", "Approved": "Approved", "Rejected": "Rejected", "Cancelled": "Cancelled" }
+    "action": { "Submit": "Submitted", "Approved": "Approved", "Rejected": "Rejected", "Cancelled": "Cancelled" },
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "duplicateStep": "Duplicate step",
+    "stepCount": "{{count}} approval steps",
+    "stepIndex": "Step {{index}}",
+    "approverMultiHint": "Select one or more approvers",
+    "incompleteStep": "Complete step name and approvers",
+    "fixStep": "Please complete required fields in step {{index}}",
+    "signSingleHint": "Single approver; sign mode applies when multiple users or roles are selected",
+    "signAnyHint": "Anyone: one approval advances to the next step and skips remaining tasks; any rejection ends the flow",
+    "signAllHint": "Everyone: all approvers must approve to advance; any rejection ends the flow"
   },
   "icon": {
     "pick": "Choose",

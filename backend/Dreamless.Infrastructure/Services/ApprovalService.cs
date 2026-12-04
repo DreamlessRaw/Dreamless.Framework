@@ -76,12 +76,17 @@ public sealed class ApprovalService(
             StepCount = steps.Count,
             Remark = flow.Remark,
             CreateTime = flow.CreateTime,
-            Steps = steps.Select(step => new ApprovalFlowStepDto
+            Steps = steps.Select(step =>
             {
-                Name = step.Name,
-                ApproverKind = step.ApproverKind,
-                ApproverId = step.ApproverId,
-                SignMode = step.SignMode
+                var ids = step.ResolveApproverIds();
+                return new ApprovalFlowStepDto
+                {
+                    Name = step.Name,
+                    ApproverKind = step.ApproverKind,
+                    ApproverId = ids.FirstOrDefault(),
+                    ApproverIds = ids,
+                    SignMode = step.SignMode
+                };
             }).ToList()
         };
     }
@@ -187,11 +192,11 @@ public sealed class ApprovalService(
         var records = await db.Queryable<WfRecord>().Where(record => record.RequestId == id).OrderBy(record => record.Id).ToListAsync();
         var userIds = tasks.Select(task => task.AssigneeId)
             .Concat(records.Select(record => record.ActorId))
-            .Concat(steps.Where(step => step.ApproverKind == ApproverKind.User).Select(step => step.ApproverId))
+            .Concat(steps.Where(step => step.ApproverKind == ApproverKind.User).SelectMany(step => step.ResolveApproverIds()))
             .Distinct()
             .ToList();
         var names = await Names(userIds);
-        var roleIds = steps.Where(step => step.ApproverKind == ApproverKind.Role).Select(step => step.ApproverId).Distinct().ToList();
+        var roleIds = steps.Where(step => step.ApproverKind == ApproverKind.Role).SelectMany(step => step.ResolveApproverIds()).Distinct().ToList();
         var roles = roleIds.Count == 0
             ? []
             : await db.Queryable<SysRole>().Where(role => roleIds.Contains(role.Id)).ToListAsync();
@@ -206,22 +211,26 @@ public sealed class ApprovalService(
             CurrentSort = request.CurrentSort,
             CreateTime = request.CreateTime,
             FinishedTime = request.FinishedTime,
-            Steps = steps.Select(step => new ApprovalStepViewDto
+            Steps = steps.Select(step =>
             {
-                Sort = step.Sort,
-                Name = step.Name,
-                SignMode = step.SignMode,
-                ApproverText = step.ApproverKind == ApproverKind.User
-                    ? names.GetValueOrDefault(step.ApproverId) ?? step.ApproverId.ToString()
-                    : roles.FirstOrDefault(role => role.Id == step.ApproverId)?.Name ?? step.ApproverId.ToString(),
-                Tasks = tasks.Where(task => task.StepSort == step.Sort).Select(task => new ApprovalTaskViewDto
+                var ids = step.ResolveApproverIds();
+                return new ApprovalStepViewDto
                 {
-                    Id = task.Id,
-                    AssigneeName = names.GetValueOrDefault(task.AssigneeId) ?? task.AssigneeId.ToString(),
-                    Status = task.Status,
-                    Comment = task.Comment,
-                    ActedTime = task.ActedTime
-                }).ToList()
+                    Sort = step.Sort,
+                    Name = step.Name,
+                    SignMode = step.SignMode,
+                    ApproverText = step.ApproverKind == ApproverKind.User
+                        ? string.Join("、", ids.Select(uid => names.GetValueOrDefault(uid) ?? uid.ToString()))
+                        : string.Join("、", ids.Select(rid => roles.FirstOrDefault(role => role.Id == rid)?.Name ?? rid.ToString())),
+                    Tasks = tasks.Where(task => task.StepSort == step.Sort).Select(task => new ApprovalTaskViewDto
+                    {
+                        Id = task.Id,
+                        AssigneeName = names.GetValueOrDefault(task.AssigneeId) ?? task.AssigneeId.ToString(),
+                        Status = task.Status,
+                        Comment = task.Comment,
+                        ActedTime = task.ActedTime
+                    }).ToList()
+                };
             }).ToList(),
             Records = records.Select(record => new ApprovalRecordDto
             {
@@ -680,7 +689,11 @@ public sealed class ApprovalService(
         foreach (var step in steps)
         {
             var name = step.Name.Trim();
-            if (name.Length is < 1 or > 64 || step.ApproverId <= 0 || step.ApproverKind is not (ApproverKind.User or ApproverKind.Role))
+            var ids = (step.ApproverIds is { Count: > 0 } ? step.ApproverIds : (step.ApproverId > 0 ? [step.ApproverId] : []))
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+            if (name.Length is < 1 or > 64 || ids.Count is < 1 or > 50 || step.ApproverKind is not (ApproverKind.User or ApproverKind.Role))
             {
                 throw new BusinessException(await l10n.T("error.approval.flow.steps", "请至少配置一个审批节点"));
             }
@@ -690,15 +703,25 @@ public sealed class ApprovalService(
                 throw new BusinessException(await l10n.T("error.approval.flow.steps", "请至少配置一个审批节点"));
             }
 
-            var exists = step.ApproverKind == ApproverKind.User
-                ? await db.Queryable<SysUser>().AnyAsync(user => user.Id == step.ApproverId && user.Status == CommonStatus.Enabled)
-                : await db.Queryable<SysRole>().AnyAsync(role => role.Id == step.ApproverId && role.Status == CommonStatus.Enabled);
-            if (!exists)
+            var foundCount = step.ApproverKind == ApproverKind.User
+                ? await db.Queryable<SysUser>().CountAsync(user => ids.Contains(user.Id) && user.Status == CommonStatus.Enabled)
+                : await db.Queryable<SysRole>().CountAsync(role => ids.Contains(role.Id) && role.Status == CommonStatus.Enabled);
+            if (foundCount != ids.Count)
             {
                 throw new BusinessException(await l10n.T("error.approval.approver", "当前节点没有可办理的审批人"));
             }
 
-            list.Add(new ApprovalFlowStepDto { Name = name, ApproverKind = step.ApproverKind, ApproverId = step.ApproverId, SignMode = step.SignMode });
+            var signMode = step.ApproverKind == ApproverKind.User && ids.Count == 1
+                ? ApprovalSignMode.Any
+                : step.SignMode;
+            list.Add(new ApprovalFlowStepDto
+            {
+                Name = name,
+                ApproverKind = step.ApproverKind,
+                ApproverId = ids[0],
+                ApproverIds = ids,
+                SignMode = signMode
+            });
         }
 
         return list;
@@ -713,7 +736,8 @@ public sealed class ApprovalService(
             Sort = index + 1,
             Name = step.Name,
             ApproverKind = step.ApproverKind,
-            ApproverId = step.ApproverId,
+            ApproverId = step.ApproverIds[0],
+            ApproverIds = string.Join(',', step.ApproverIds),
             SignMode = step.SignMode
         }).ToList();
         await db.Insertable(rows).ExecuteCommandAsync();
@@ -733,7 +757,11 @@ public sealed class ApprovalService(
         {
             var left = currentSteps[i];
             var right = next[i];
-            if (left.Sort != i + 1 || left.Name != right.Name || left.ApproverKind != right.ApproverKind || left.ApproverId != right.ApproverId || left.SignMode != right.SignMode)
+            if (left.Sort != i + 1
+                || left.Name != right.Name
+                || left.ApproverKind != right.ApproverKind
+                || !left.ResolveApproverIds().SequenceEqual(right.ApproverIds)
+                || left.SignMode != right.SignMode)
             {
                 return false;
             }

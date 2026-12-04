@@ -19,7 +19,7 @@ export function FlowCanvas({ children }: { children: ReactNode }) {
         backgroundSize: '18px 18px',
       }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 240 }}>{children}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 280 }}>{children}</div>
     </div>
   );
 }
@@ -47,7 +47,20 @@ export function FlowEdge({ setNodeRef, hot, onInsert, insertLabel }: { setNodeRe
   const { token } = theme.useToken();
   const color = hot ? token.colorPrimary : token.colorBorder;
   return (
-    <div ref={setNodeRef} style={{ position: 'relative', width: 240, height: onInsert ? 56 : 36, display: 'grid', placeItems: 'center' }}>
+    <div
+      ref={setNodeRef}
+      style={{
+        position: 'relative',
+        width: 280,
+        height: onInsert ? 56 : 36,
+        display: 'grid',
+        placeItems: 'center',
+        borderRadius: token.borderRadius,
+        border: hot ? `1px dashed ${token.colorPrimary}` : '1px dashed transparent',
+        background: hot ? token.colorPrimaryBg : 'transparent',
+        transition: 'background-color 0.15s, border-color 0.15s',
+      }}
+    >
       <svg width="16" height={onInsert ? 56 : 36} aria-hidden>
         <line x1="8" y1="0" x2="8" y2={onInsert ? 46 : 26} stroke={color} strokeWidth="2" />
         <polygon points={onInsert ? '3,46 13,46 8,54' : '3,26 13,26 8,34'} fill={color} />
@@ -55,6 +68,7 @@ export function FlowEdge({ setNodeRef, hot, onInsert, insertLabel }: { setNodeRe
       {onInsert && (
         <button
           type="button"
+          title={insertLabel}
           aria-label={insertLabel}
           onClick={onInsert}
           style={{
@@ -65,7 +79,7 @@ export function FlowEdge({ setNodeRef, hot, onInsert, insertLabel }: { setNodeRe
             placeItems: 'center',
             padding: 0,
             borderRadius: '50%',
-            border: `1px solid ${token.colorBorder}`,
+            border: `1px solid ${hot ? token.colorPrimary : token.colorBorder}`,
             background: token.colorBgContainer,
             color: token.colorPrimary,
             cursor: 'pointer',
@@ -81,24 +95,30 @@ export function FlowEdge({ setNodeRef, hot, onInsert, insertLabel }: { setNodeRe
 export function FlowCard({
   title,
   meta,
+  badge,
+  warning,
   active,
   status = 'wait',
   dragging,
   onSelect,
   onDelete,
   deleteLabel,
+  actions,
   children,
   setNodeRef,
   handleProps,
 }: {
   title: string;
   meta?: string;
+  badge?: string;
+  warning?: string;
   active?: boolean;
   status?: FlowNodeStatus;
   dragging?: boolean;
   onSelect?: () => void;
   onDelete?: () => void;
   deleteLabel?: string;
+  actions?: ReactNode;
   children?: ReactNode;
   setNodeRef?: (element: HTMLDivElement | null) => void;
   handleProps?: HTMLAttributes<HTMLDivElement>;
@@ -120,7 +140,7 @@ export function FlowCard({
       onKeyDown={onSelect ? (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(); } } : undefined}
       {...handleProps}
       style={{
-        width: 240,
+        width: 280,
         textAlign: 'left',
         padding: '10px 12px',
         borderRadius: token.borderRadiusLG,
@@ -135,30 +155,81 @@ export function FlowCard({
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
         <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 4, background: color.bar }} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 600 }}>{title}</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+              {badge ? (
+                <span style={{ fontSize: 11, fontWeight: 600, padding: '0 6px', borderRadius: 999, background: token.colorFillSecondary, color: token.colorTextSecondary, flexShrink: 0 }}>
+                  {badge}
+                </span>
+              ) : null}
+              <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
+            </div>
+            {(actions || onDelete) ? (
+              <div
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => event.stopPropagation()}
+              >
+                {actions}
+                {onDelete && (
+                  <button
+                    type="button"
+                    aria-label={deleteLabel}
+                    title={deleteLabel}
+                    onClick={onDelete}
+                    style={iconButton(token.colorError, token.borderRadius)}
+                  >
+                    <DeleteOutlined />
+                  </button>
+                )}
+              </div>
+            ) : null}
+          </div>
           {meta ? <div style={{ marginTop: 4, color: token.colorTextSecondary, fontSize: 12 }}>{meta}</div> : null}
           {children}
+          {warning ? <div style={{ marginTop: 4, color: token.colorError, fontSize: 12 }}>{warning}</div> : null}
         </div>
-        {onDelete && (
-          <button
-            type="button"
-            aria-label={deleteLabel}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => { event.stopPropagation(); onDelete(); }}
-            style={iconButton(token.colorError, token.borderRadius)}
-          >
-            <DeleteOutlined />
-          </button>
-        )}
       </div>
     </div>
   );
 }
 
+export function FlowActionButton({
+  icon,
+  label,
+  disabled,
+  danger,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  disabled?: boolean;
+  danger?: boolean;
+  onClick: () => void;
+}) {
+  const { token } = theme.useToken();
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      style={{
+        ...iconButton(danger ? token.colorError : token.colorTextSecondary, token.borderRadius),
+        opacity: disabled ? 0.35 : 1,
+        cursor: disabled ? 'not-allowed' : 'pointer',
+      }}
+    >
+      {icon}
+    </button>
+  );
+}
+
 function iconButton(color: string, radius: number): CSSProperties {
   return {
-    width: 24,
-    height: 24,
+    width: 22,
+    height: 22,
     display: 'grid',
     placeItems: 'center',
     padding: 0,

@@ -123,16 +123,25 @@ public sealed class ApprovalEngine(ISqlSugarClient db, ICurrentUser current, ILo
 
     private async Task<List<long>> Assignees(WfFlowStep step, long applicantId)
     {
+        var approverIds = step.ResolveApproverIds();
+        if (approverIds.Count == 0)
+        {
+            return [];
+        }
+
         if (step.ApproverKind == ApproverKind.User)
         {
-            var user = await db.Queryable<SysUser>().FirstAsync(u => u.Id == step.ApproverId && u.Status == CommonStatus.Enabled);
-            return user == null ? [] : [user.Id];
+            var userIds = await db.Queryable<SysUser>()
+                .Where(u => approverIds.Contains(u.Id) && u.Status == CommonStatus.Enabled)
+                .Select(u => u.Id)
+                .ToListAsync();
+            return userIds.Distinct().ToList();
         }
 
         var ids = await db.Queryable<SysUserRole>()
             .InnerJoin<SysUser>((link, user) => link.UserId == user.Id)
             .InnerJoin<SysRole>((link, user, role) => link.RoleId == role.Id)
-            .Where((link, user, role) => link.RoleId == step.ApproverId && user.Status == CommonStatus.Enabled && role.Status == CommonStatus.Enabled)
+            .Where((link, user, role) => approverIds.Contains(link.RoleId) && user.Status == CommonStatus.Enabled && role.Status == CommonStatus.Enabled)
             .Select((link, user, role) => user.Id)
             .ToListAsync();
         return ids.Where(id => id != applicantId).Distinct().ToList();

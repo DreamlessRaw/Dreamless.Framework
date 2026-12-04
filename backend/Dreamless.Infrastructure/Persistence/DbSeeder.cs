@@ -14,6 +14,8 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
                 ALTER TABLE dbo.SysLog ADD Request NVARCHAR(MAX) NULL;
             IF OBJECT_ID(N'dbo.SysLog', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.SysLog', N'Response') IS NULL
                 ALTER TABLE dbo.SysLog ADD Response NVARCHAR(MAX) NULL;
+            IF OBJECT_ID(N'dbo.WfFlowStep', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.WfFlowStep', N'ApproverIds') IS NULL
+                ALTER TABLE dbo.WfFlowStep ADD ApproverIds NVARCHAR(500) NULL;
             """);
         db.CodeFirst.SetStringDefaultLength(200).InitTables(EntityTypes.All);
         await db.Ado.ExecuteCommandAsync("""
@@ -1411,6 +1413,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
                 Name = "部门初审",
                 ApproverKind = ApproverKind.User,
                 ApproverId = fe.Id,
+                ApproverIds = fe.Id.ToString(),
                 SignMode = ApprovalSignMode.Any
             });
         }
@@ -1423,6 +1426,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             Name = "总经理审批",
             ApproverKind = ApproverKind.User,
             ApproverId = admin.Id,
+            ApproverIds = admin.Id.ToString(),
             SignMode = ApprovalSignMode.Any
         });
         await db.Insertable(steps).ExecuteCommandAsync();

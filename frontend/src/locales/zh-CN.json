@@ -186,7 +186,18 @@
     "status": { "Running": "审批中", "Approved": "已通过", "Rejected": "已驳回", "Cancelled": "已撤回" },
     "task": { "Pending": "待办理", "Approved": "已通过", "Rejected": "已驳回", "Skipped": "已跳过" },
     "sign": { "Any": "或签", "All": "会签" },
-    "action": { "Submit": "发起", "Approved": "通过", "Rejected": "驳回", "Cancelled": "撤回" }
+    "action": { "Submit": "发起", "Approved": "通过", "Rejected": "驳回", "Cancelled": "撤回" },
+    "moveUp": "上移",
+    "moveDown": "下移",
+    "duplicateStep": "复制节点",
+    "stepCount": "共 {{count}} 个审批节点",
+    "stepIndex": "第 {{index}} 步",
+    "approverMultiHint": "可多选审批人或角色",
+    "incompleteStep": "请完善节点名称和审批人",
+    "fixStep": "请先完善第 {{index}} 步的必填项",
+    "signSingleHint": "当前仅 1 位审批人，选择多位用户或按角色审批时可设置或签/会签",
+    "signAnyHint": "或签：任一人通过即进入下一节点，其余人待办自动跳过；任一人驳回即结束",
+    "signAllHint": "会签：所有审批人均通过才进入下一节点；任一人驳回即结束"
   },
   "icon": {
     "pick": "选择图标",

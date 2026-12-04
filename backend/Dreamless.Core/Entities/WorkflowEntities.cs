@@ -35,7 +35,32 @@ public class WfFlowStep : BaseTenantEntity
 
     public long ApproverId { get; set; }
 
+    [SugarColumn(Length = 500, IsNullable = true)]
+    public string? ApproverIds { get; set; }
+
     public ApprovalSignMode SignMode { get; set; } = ApprovalSignMode.Any;
+
+    public List<long> ResolveApproverIds()
+    {
+        var ids = new List<long>();
+        if (!string.IsNullOrWhiteSpace(ApproverIds))
+        {
+            foreach (var part in ApproverIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (long.TryParse(part, out var id) && id > 0 && !ids.Contains(id))
+                {
+                    ids.Add(id);
+                }
+            }
+        }
+
+        if (ids.Count == 0 && ApproverId > 0)
+        {
+            ids.Add(ApproverId);
+        }
+
+        return ids;
+    }
 }
 
 /// <summary>一次审批申请。InstanceId 和 BookmarkId 指向正在等待的 Elsa 实例。</summary>

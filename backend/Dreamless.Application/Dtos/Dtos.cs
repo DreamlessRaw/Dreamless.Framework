@@ -1416,6 +1416,8 @@ public class ApprovalFlowStepDto
 
     public long ApproverId { get; set; }
 
+    public List<long> ApproverIds { get; set; } = [];
+
     public ApprovalSignMode SignMode { get; set; } = ApprovalSignMode.Any;
 }
 
