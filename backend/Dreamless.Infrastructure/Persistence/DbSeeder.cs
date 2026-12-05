@@ -55,6 +55,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             await EnsureLogFeature();
             await EnsureDictFeature();
             await EnsureConfigFeature();
+            await EnsureTableDescriptions();
             return;
         }
 
@@ -113,6 +114,7 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
         await EnsureDictFeature();
         await EnsureConfigFeature();
         await EnsureWorkflowFeature();
+        await EnsureTableDescriptions();
     }
 
     private async Task<long> Dept(long tenantId, long parentId, string name, string code, int sort) =>
@@ -1312,8 +1314,9 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
             ("网站名称", SystemConfigKeys.SiteName, "Dreamless", "text", true, 1, "显示在浏览器标题栏、登录页和顶部导航栏"),
             ("网站副标题", SystemConfigKeys.SiteSubtitle, "多租户权限与低代码框架", "text", true, 2, "显示在登录页标题下方"),
             ("网站LOGO", SystemConfigKeys.SiteLogo, "", "image", true, 3, "显示在登录页和导航栏左上角，支持 PNG/JPG/SVG"),
-            ("用户默认密码", SystemConfigKeys.DefaultPassword, "Admin@123456", "password", true, 4, "新建或批量导入用户未指定密码时使用的初始密码（至少 6 位）"),
-            ("底部版权信息", SystemConfigKeys.Copyright, "© 2026 Dreamless", "text", false, 5, "显示在后台页面底部，留空则不显示")
+            ("网站标签图标", SystemConfigKeys.SiteFavicon, "", "image", true, 4, "显示在浏览器标签页的图标，支持 ICO/PNG/SVG"),
+            ("用户默认密码", SystemConfigKeys.DefaultPassword, "Admin@123456", "password", true, 5, "新建或批量导入用户未指定密码时使用的初始密码（至少 6 位）"),
+            ("底部版权信息", SystemConfigKeys.Copyright, "© 2026 Dreamless", "text", false, 6, "显示在后台页面底部，留空则不显示")
         };
         var tenants = await db.Queryable<SysTenant>().ToListAsync();
         foreach (var tenant in tenants)
@@ -1338,6 +1341,93 @@ public sealed class DbSeeder(ISqlSugarClient db, PasswordService passwords, IHos
                     Remark = item.Remark
                 }).ExecuteCommandAsync();
             }
+        }
+    }
+
+    private async Task EnsureTableDescriptions()
+    {
+        var tables = new (string Name, string Description)[]
+        {
+            ("SysTenant", "租户信息"),
+            ("SysDept", "组织部门"),
+            ("SysPosition", "职位管理"),
+            ("SysUser", "系统用户"),
+            ("SysRole", "角色定义"),
+            ("SysMenu", "菜单与按钮权限"),
+            ("SysRoleMenu", "角色菜单关联"),
+            ("SysUserRole", "用户角色关联"),
+            ("SysField", "页面字段元数据"),
+            ("SysRoleField", "角色字段权限"),
+            ("SysRoleDept", "角色自定义数据范围部门"),
+            ("SysUserColumn", "用户表格列偏好"),
+            ("SysI18n", "多语言文案"),
+            ("SysMessage", "站内消息通知"),
+            ("SysMessageUser", "用户消息接收记录"),
+            ("SysRefreshToken", "JWT 刷新令牌"),
+            ("SysLog", "操作与异常日志"),
+            ("SysDictType", "数据字典类型"),
+            ("SysDictData", "数据字典项"),
+            ("SysConfig", "系统参数配置"),
+            ("WfFlow", "审批流程定义"),
+            ("WfFlowStep", "审批流程节点"),
+            ("WfRequest", "审批申请单"),
+            ("WfTask", "审批待办任务"),
+            ("WfRecord", "审批流转记录"),
+            ("Biz_Customer", "客户管理（低代码演示表）")
+        };
+
+        foreach (var (name, description) in tables)
+        {
+            await db.Ado.ExecuteCommandAsync("""
+                IF OBJECT_ID(@fullName, N'U') IS NOT NULL
+                AND NOT EXISTS (
+                    SELECT 1 FROM sys.extended_properties ep
+                    WHERE ep.major_id = OBJECT_ID(@fullName, N'U') AND ep.minor_id = 0 AND ep.class = 1 AND ep.name = N'MS_Description'
+                )
+                EXEC sys.sp_addextendedproperty
+                    @name = N'MS_Description',
+                    @value = @description,
+                    @level0type = N'SCHEMA', @level0name = N'dbo',
+                    @level1type = N'TABLE',  @level1name = @tableName;
+                """,
+                new
+                {
+                    fullName = $"dbo.{name}",
+                    tableName = name,
+                    description
+                });
+        }
+
+        var columns = new (string Table, string Column, string Description)[]
+        {
+            ("SysConfig", "ConfigName", "参数名称"),
+            ("SysConfig", "ConfigKey", "参数键名"),
+            ("SysConfig", "ConfigValue", "参数键值"),
+            ("SysConfig", "ValueType", "值类型"),
+            ("SysConfig", "IsSystem", "是否系统内置"),
+            ("SysConfig", "Sort", "排序"),
+            ("SysConfig", "Status", "状态"),
+            ("SysConfig", "Remark", "备注"),
+            ("SysDept", "ExternalId", "外部系统ID（对接预留）"),
+            ("SysUser", "ExternalId", "外部系统ID（对接预留）")
+        };
+        foreach (var (table, column, description) in columns)
+        {
+            await db.Ado.ExecuteCommandAsync("""
+                IF COL_LENGTH(@fullName, @columnName) IS NOT NULL
+                AND NOT EXISTS (
+                    SELECT 1 FROM sys.extended_properties ep
+                    INNER JOIN sys.columns c ON ep.major_id = c.object_id AND ep.minor_id = c.column_id
+                    WHERE ep.major_id = OBJECT_ID(@fullName, N'U') AND ep.class = 1 AND ep.name = N'MS_Description' AND c.name = @columnName
+                )
+                EXEC sys.sp_addextendedproperty
+                    @name = N'MS_Description',
+                    @value = @description,
+                    @level0type = N'SCHEMA', @level0name = N'dbo',
+                    @level1type = N'TABLE',  @level1name = @tableName,
+                    @level2type = N'COLUMN', @level2name = @columnName;
+                """,
+                new { fullName = $"dbo.{table}", tableName = table, columnName = column, description });
         }
     }
 

@@ -33,6 +33,7 @@ export default function TaskPage() {
           {
             key: 'approve',
             label: t('approval.approve'),
+            className: 'success-link',
             permission: 'workflow:task:approve',
             visible: () => tab === 'pending',
             onClick: (row) => setActing({ id: Number(row.id), approve: true }),

@@ -28,6 +28,7 @@ export default function RequestPage() {
           {
             key: 'cancel',
             label: t('approval.cancel'),
+            className: 'warning-link',
             permission: 'workflow:request:cancel',
             confirm: t('approval.confirmCancel'),
             visible: (row) => row.status === 'Running',

@@ -238,6 +238,40 @@ html[data-mode="dark"] a.warning-link:active {
   gap: 16px;
   align-items: start;
 }
+.user-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.user-dept-card .ant-card-body {
+  padding: 12px;
+}
+.user-dept-all {
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.user-dept-all:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+html[data-mode="dark"] .user-dept-all:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.user-dept-all.active {
+  background: color-mix(in srgb, var(--dreamless-primary, #1677ff) 12%, transparent);
+  color: var(--dreamless-primary, #1677ff);
+  font-weight: 500;
+}
+@media (max-width: 960px) {
+  .dict-layout,
+  .user-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .log-payload {
   max-height: 280px;
   overflow: auto;

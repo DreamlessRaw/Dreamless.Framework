@@ -38,14 +38,86 @@ public sealed class CodeGenService(
         "Id", "TenantId", "DeptId", "CreateTime", "CreateUserId", "UpdateTime", "UpdateUserId", "IsDeleted"
     };
 
-    public Task<List<TableInfoDto>> TablesAsync()
+    public async Task<List<TableInfoDto>> TablesAsync()
     {
-        var tables = db.DbMaintenance.GetTableInfoList(false)
+        var fallback = db.DbMaintenance.GetTableInfoList(false)
+            .GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Description, StringComparer.OrdinalIgnoreCase);
+
+        List<TableSchemaRow> schemaRows;
+        try
+        {
+            schemaRows = await db.Ado.SqlQueryAsync<TableSchemaRow>("""
+                SELECT
+                    t.TABLE_SCHEMA AS [Schema],
+                    t.TABLE_NAME AS [Name],
+                    CAST(ep.value AS NVARCHAR(500)) AS [Description]
+                FROM INFORMATION_SCHEMA.TABLES t
+                LEFT JOIN sys.tables st
+                    ON st.name = t.TABLE_NAME AND SCHEMA_NAME(st.schema_id) = t.TABLE_SCHEMA
+                LEFT JOIN sys.extended_properties ep
+                    ON ep.major_id = st.object_id AND ep.minor_id = 0 AND ep.class = 1 AND ep.name = N'MS_Description'
+                WHERE t.TABLE_TYPE = 'BASE TABLE'
+                """);
+        }
+        catch
+        {
+            schemaRows = fallback.Select(item => new TableSchemaRow { Schema = "dbo", Name = item.Key, Description = item.Value }).ToList();
+        }
+
+        return schemaRows
             .Where(t => !t.Name.StartsWith("__", StringComparison.Ordinal))
-            .Select(t => new TableInfoDto { Name = t.Name, Description = t.Description })
-            .OrderBy(t => t.Name)
+            .Select(t => new TableInfoDto
+            {
+                Schema = t.Schema,
+                Name = t.Name,
+                Category = ClassifyTable(t.Schema, t.Name),
+                Description = string.IsNullOrWhiteSpace(t.Description) ? fallback.GetValueOrDefault(t.Name) : t.Description
+            })
+            .OrderBy(t => CategoryRank(t.Category))
+            .ThenBy(t => t.Name)
             .ToList();
-        return Task.FromResult(tables);
+    }
+
+    private static string ClassifyTable(string schema, string name)
+    {
+        if (schema.Equals("HangFire", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("HangFire", StringComparison.OrdinalIgnoreCase))
+        {
+            return "hangfire";
+        }
+
+        if (schema.Equals("Elsa", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Wf", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Elsa", StringComparison.OrdinalIgnoreCase))
+        {
+            return "workflow";
+        }
+
+        if (name.StartsWith("Sys", StringComparison.OrdinalIgnoreCase))
+        {
+            return "system";
+        }
+
+        return "custom";
+    }
+
+    private static int CategoryRank(string category) => category switch
+    {
+        "custom" => 0,
+        "system" => 1,
+        "workflow" => 2,
+        "hangfire" => 3,
+        _ => 4
+    };
+
+    private sealed class TableSchemaRow
+    {
+        public string Schema { get; set; } = "dbo";
+
+        public string Name { get; set; } = string.Empty;
+
+        public string? Description { get; set; }
     }
 
     public Task<List<ColumnInfoDto>> ColumnsAsync(string table)

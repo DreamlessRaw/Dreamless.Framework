@@ -71,7 +71,7 @@
     "roles": "Roles",
     "tenants": "Tenants"
   },
-  "user": { "password": "Initial password", "resetPassword": "Reset password", "roles": "Roles", "defaultPasswordHint": "Leave blank to use default ({{password}})" },
+  "user": { "password": "Initial password", "resetPassword": "Reset password", "roles": "Roles", "createdDefaultPassword": "User created. Default password: {{password}}", "allDepts": "All departments", "deptSearch": "Search department", "deptEmpty": "No matching departments" },
   "position": { "title": "Positions" },
   "log": { "title": "Operation logs", "detail": "Detail", "request": "Request", "response": "Response", "recording": "On", "recordingOn": "Logging is on", "recordingOff": "Logging is off", "closed": "Off" },
   "dict": { "title": "Dictionaries", "data": "Items", "items": "Items", "pick": "Select a dictionary on the left" },
@@ -117,7 +117,14 @@
     "customButton": "Add button",
     "buttonName": "Name",
     "buttonCode": "Code",
-    "buttonHint": "Custom buttons appear on each row, with a permission and an API. Implement the business logic in the generated service method. Codes such as audit, confirm, complete, and cancel."
+    "buttonHint": "Custom buttons appear on each row, with a permission and an API. Implement the business logic in the generated service method. Codes such as audit, confirm, complete, and cancel.",
+    "category": "Category",
+    "schema": "Schema",
+    "catAll": "All",
+    "catCustom": "Custom / Other",
+    "catSystem": "System Config",
+    "catWorkflow": "Elsa Workflow",
+    "catHangfire": "Hangfire"
   },
   "message": {
     "title": "Notifications",

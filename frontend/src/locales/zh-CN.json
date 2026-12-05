@@ -71,7 +71,7 @@
     "roles": "角色",
     "tenants": "租户"
   },
-  "user": { "password": "初始密码", "resetPassword": "重置密码", "roles": "角色", "defaultPasswordHint": "留空则使用默认密码（{{password}}）" },
+  "user": { "password": "初始密码", "resetPassword": "重置密码", "roles": "角色", "createdDefaultPassword": "用户已创建，初始密码为系统默认密码：{{password}}", "allDepts": "全部部门", "deptSearch": "搜索部门名称", "deptEmpty": "暂无匹配部门" },
   "position": { "title": "职位" },
   "log": { "title": "操作日志", "detail": "详情", "request": "请求参数", "response": "返回参数", "recording": "记录中", "recordingOn": "日志已开启", "recordingOff": "日志已关闭", "closed": "已关闭" },
   "dict": { "title": "字典管理", "data": "字典项", "items": "字典项", "pick": "先选择左侧的字典类型" },
@@ -117,7 +117,14 @@
     "customButton": "添加按钮",
     "buttonName": "名称",
     "buttonCode": "编码",
-    "buttonHint": "自定义按钮会出现在每一行，并生成对应权限和接口。具体业务在生成后的服务方法里实现。编码示例：audit、confirm、complete、cancel。"
+    "buttonHint": "自定义按钮会出现在每一行，并生成对应权限和接口。具体业务在生成后的服务方法里实现。编码示例：audit、confirm、complete、cancel。",
+    "category": "分类",
+    "schema": "架构",
+    "catAll": "全部",
+    "catCustom": "自定义/其他",
+    "catSystem": "系统配置",
+    "catWorkflow": "Elsa 工作流",
+    "catHangfire": "Hangfire"
   },
   "message": {
     "title": "消息通知",

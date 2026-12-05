@@ -30,6 +30,7 @@ public class SysTenant : BaseEntity
 
 [SugarTable("SysDept")]
 [SugarIndex("IX_SysDept_Tenant_Parent", nameof(TenantId), OrderByType.Asc, nameof(ParentId), OrderByType.Asc)]
+[SugarIndex("IX_SysDept_Tenant_ExternalId", nameof(TenantId), OrderByType.Asc, nameof(ExternalId), OrderByType.Asc)]
 public class SysDept : BaseTenantEntity
 {
     public long ParentId { get; set; }
@@ -47,6 +48,10 @@ public class SysDept : BaseTenantEntity
 
     [SugarColumn(Length = 32, IsNullable = true)]
     public string? Phone { get; set; }
+
+    /// <summary>外部系统ID（对接预留）。</summary>
+    [SugarColumn(Length = 128, IsNullable = true, ColumnDescription = "外部系统ID（对接预留）")]
+    public string? ExternalId { get; set; }
 
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 
@@ -74,6 +79,7 @@ public class SysPosition : BaseTenantEntity
 
 [SugarTable("SysUser")]
 [SugarIndex("IX_SysUser_Tenant_UserName", nameof(TenantId), OrderByType.Asc, nameof(UserName), OrderByType.Asc)]
+[SugarIndex("IX_SysUser_Tenant_ExternalId", nameof(TenantId), OrderByType.Asc, nameof(ExternalId), OrderByType.Asc)]
 public class SysUser : BaseDeptEntity
 {
     [SugarColumn(Length = 64)]
@@ -115,6 +121,10 @@ public class SysUser : BaseDeptEntity
 
     [SugarColumn(Length = 32, IsNullable = true)]
     public string? Phone { get; set; }
+
+    /// <summary>外部系统ID（对接预留）。</summary>
+    [SugarColumn(Length = 128, IsNullable = true, ColumnDescription = "外部系统ID（对接预留）")]
+    public string? ExternalId { get; set; }
 
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 
@@ -484,28 +494,31 @@ public class SysDictData : BaseTenantEntity
 }
 
 /// <summary>系统参数配置，按租户隔离。</summary>
-[SugarTable("SysConfig")]
+[SugarTable("SysConfig", "系统参数配置")]
 [SugarIndex("IX_SysConfig_Tenant_Key", nameof(TenantId), OrderByType.Asc, nameof(ConfigKey), OrderByType.Asc)]
 public class SysConfig : BaseTenantEntity
 {
-    [SugarColumn(Length = 100)]
+    [SugarColumn(Length = 100, ColumnDescription = "参数名称")]
     public string ConfigName { get; set; } = string.Empty;
 
-    [SugarColumn(Length = 100)]
+    [SugarColumn(Length = 100, ColumnDescription = "参数键名")]
     public string ConfigKey { get; set; } = string.Empty;
 
-    [SugarColumn(Length = 2000, IsNullable = true)]
+    [SugarColumn(Length = 2000, IsNullable = true, ColumnDescription = "参数键值")]
     public string? ConfigValue { get; set; }
 
-    [SugarColumn(Length = 32)]
+    [SugarColumn(Length = 32, ColumnDescription = "值类型")]
     public string ValueType { get; set; } = "text";
 
+    [SugarColumn(ColumnDescription = "是否系统内置")]
     public bool IsSystem { get; set; }
 
+    [SugarColumn(ColumnDescription = "排序")]
     public int Sort { get; set; } = 100;
 
+    [SugarColumn(ColumnDescription = "状态")]
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 
-    [SugarColumn(Length = 500, IsNullable = true)]
+    [SugarColumn(Length = 500, IsNullable = true, ColumnDescription = "备注")]
     public string? Remark { get; set; }
 }

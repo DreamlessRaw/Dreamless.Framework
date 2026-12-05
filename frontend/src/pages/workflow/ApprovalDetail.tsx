@@ -44,6 +44,13 @@ const statusColor: Record<string, string> = {
   Skipped: 'default',
 };
 
+const timelineColor: Record<string, string> = {
+  Submit: 'blue',
+  Approved: 'green',
+  Rejected: 'red',
+  Cancelled: 'gray',
+};
+
 export function ApprovalDetail({ id, open, onClose }: { id?: number; open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<ApprovalDetailData>();
@@ -70,9 +77,10 @@ export function ApprovalDetail({ id, open, onClose }: { id?: number; open: boole
                 <FlowEdge />
                 <FlowCard title={step.name} meta={`${label('sign', step.signMode)} · ${step.approverText}`} status={stepStatus(detail, step)}>
                   {step.tasks.map((task) => (
-                    <div key={task.id} style={{ marginTop: 4, fontSize: 12 }}>
-                      {task.assigneeName} {label('task', task.status)}
-                      {task.comment ? `：${task.comment}` : ''}
+                    <div key={task.id} style={{ marginTop: 4, fontSize: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                      <span>{task.assigneeName}</span>
+                      <Tag color={statusColor[task.status]} style={{ marginInlineEnd: 0 }}>{label('task', task.status)}</Tag>
+                      {task.comment ? <span>{task.comment}</span> : null}
                     </div>
                   ))}
                 </FlowCard>
@@ -84,6 +92,7 @@ export function ApprovalDetail({ id, open, onClose }: { id?: number; open: boole
           <Timeline
             style={{ marginTop: 24 }}
             items={detail.records.map((record) => ({
+              color: timelineColor[record.action] ?? 'blue',
               children: (
                 <div>
                   <div>{record.actorName} {label('action', record.action)} {record.stepName || ''}</div>

@@ -127,7 +127,7 @@ export default function RolePage() {
             children: (
               <>
                 <ProFormSelect name="dataScope" options={scopes.map((scope) => ({ value: scope, label: scope }))} />
-                <Tree checkable checkedKeys={deptIds} treeData={deptTree(depts)} onCheck={(keys) => setDeptIds((Array.isArray(keys) ? keys : keys.checked).map(Number))} />
+                <Tree key={depts.length ? 'dept-loaded' : 'dept-empty'} checkable defaultExpandAll checkedKeys={deptIds} treeData={deptTree(depts)} onCheck={(keys) => setDeptIds((Array.isArray(keys) ? keys : keys.checked).map(Number))} />
               </>
             ),
           },

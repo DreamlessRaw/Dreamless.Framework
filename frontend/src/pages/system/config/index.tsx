@@ -134,7 +134,7 @@ function ConfigValueField({ column }: { column: ColumnMeta }) {
             ) : null}
             <Upload
               disabled={disabled}
-              accept="image/*"
+              accept="image/*,.ico"
               showUploadList={false}
               customRequest={async ({ file, onSuccess, onError }) => {
                 try {

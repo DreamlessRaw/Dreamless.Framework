@@ -25,6 +25,7 @@ export default function DeptPage() {
         pageCode="system:dept"
         headerTitle={t('dashboard.depts')}
         pagination={false}
+        defaultExpandAll
         permissions={{ create: 'system:dept:add', edit: 'system:dept:edit', delete: 'system:dept:delete', import: 'system:dept:import', export: 'system:dept:export' }}
         importUrl="/depts/import"
         exportUrl="/depts/export"
@@ -61,7 +62,7 @@ export default function DeptPage() {
             <ProFormTreeSelect
               name="parentId"
               label={column.label}
-              fieldProps={{ treeData: [{ id: 0, name: '—', children: tree }], fieldNames: { label: 'name', value: 'id', children: 'children' }, allowClear: true, style: { width: '100%' } }}
+              fieldProps={{ treeData: [{ id: 0, name: '—', children: tree }], fieldNames: { label: 'name', value: 'id', children: 'children' }, treeDefaultExpandAll: true, allowClear: true, style: { width: '100%' } }}
             />
           ) }}
         />

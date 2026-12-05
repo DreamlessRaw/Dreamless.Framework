@@ -448,6 +448,7 @@ public sealed class DeptService(ISqlSugarClient db, ICurrentUser current, IDataS
                 Sort = row.Sort,
                 Leader = row.Leader,
                 Phone = row.Phone,
+                ExternalId = row.ExternalId,
                 Status = row.Status,
                 Remark = row.Remark
             };
@@ -594,6 +595,10 @@ public sealed class DeptService(ISqlSugarClient db, ICurrentUser current, IDataS
         var access = await fields.GetAsync(Page);
         fields.CopyEditable(dto, entity, access);
         entity.TenantId = current.TenantId;
+        if (dto.ExternalId != null)
+        {
+            entity.ExternalId = string.IsNullOrWhiteSpace(dto.ExternalId) ? null : dto.ExternalId.Trim();
+        }
         if (string.IsNullOrWhiteSpace(entity.Name)) entity.Name = dto.Name.Trim();
         if (string.IsNullOrWhiteSpace(entity.Code)) entity.Code = dto.Code.Trim();
     }

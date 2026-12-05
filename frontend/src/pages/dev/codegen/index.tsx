@@ -1,5 +1,5 @@
 import { ModalForm, ProFormSwitch, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
-import { Alert, App, Button, Checkbox, Form, Input, Modal, Select, Space, Table, Tabs } from 'antd';
+import { Alert, App, Button, Checkbox, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
@@ -7,7 +7,15 @@ import { useAuth } from '@/auth/AuthContext';
 import IconPicker from '@/components/IconPicker';
 import { FormCol, FormGrid } from '@/components/SchemaFields';
 
-type TableInfo = { name: string; description?: string };
+type TableCategory = 'custom' | 'system' | 'workflow' | 'hangfire';
+type TableInfo = { schema?: string; name: string; category?: TableCategory; description?: string };
+
+const categoryColor: Record<TableCategory, string> = {
+  custom: 'green',
+  system: 'blue',
+  workflow: 'purple',
+  hangfire: 'orange',
+};
 type ColumnInfo = { name: string; dbType: string; csType: string; nullable: boolean; inherited: boolean; length: number; description?: string; valueType: string };
 type PreviewFile = { path: string; language: string; content: string };
 type Control = 'text' | 'textarea' | 'digit' | 'date' | 'dateTime' | 'enum' | 'relation';
@@ -39,6 +47,7 @@ export default function CodegenPage() {
   const { can } = useAuth();
   const actionRef = useRef<ActionType>(null);
   const [tables, setTables] = useState<TableInfo[]>([]);
+  const [category, setCategory] = useState<'all' | TableCategory>('custom');
   const [open, setOpen] = useState(false);
   const [loadingFields, setLoadingFields] = useState(false);
   const [tableName, setTableName] = useState<string>();
@@ -62,8 +71,8 @@ export default function CodegenPage() {
   }, []);
 
   useEffect(() => {
-    actionRef.current?.reload();
-  }, [tables]);
+    void actionRef.current?.reload(true);
+  }, [tables, category]);
 
   const loadRelated = async (table?: string) => {
     if (!table || relatedColumns[table]) return;
@@ -75,7 +84,8 @@ export default function CodegenPage() {
     const raw = table.replace(/^Biz_/, '').replace(/^Sys/, '');
     const parts = raw.split('_').filter(Boolean);
     const entity = parts.map((part) => part[0].toUpperCase() + part.slice(1).toLowerCase()).join('');
-    return { entity, module: 'biz', title: entity, icon: 'TableOutlined' };
+    const desc = tables.find((item) => item.name === table)?.description?.trim();
+    return { entity, module: 'biz', title: desc || entity, icon: 'TableOutlined' };
   };
 
   const guess = (column: ColumnInfo): FieldConfig => {
@@ -140,10 +150,25 @@ export default function CodegenPage() {
       .map((item) => ({ code: item.code.trim(), name: item.name.trim() })),
   });
 
+  const countOf = (key: 'all' | TableCategory) => key === 'all'
+    ? tables.length
+    : tables.filter((item) => (item.category ?? 'custom') === key).length;
+
   return (
     <>
+      <Tabs
+        activeKey={category}
+        onChange={(key) => setCategory(key as 'all' | TableCategory)}
+        items={[
+          { key: 'custom', label: `${t('codegen.catCustom')} (${countOf('custom')})` },
+          { key: 'system', label: `${t('codegen.catSystem')} (${countOf('system')})` },
+          { key: 'workflow', label: `${t('codegen.catWorkflow')} (${countOf('workflow')})` },
+          { key: 'hangfire', label: `${t('codegen.catHangfire')} (${countOf('hangfire')})` },
+          { key: 'all', label: `${t('codegen.catAll')} (${countOf('all')})` },
+        ]}
+      />
       <ProTable<TableInfo>
-        rowKey="name"
+        rowKey={(row) => `${row.schema || 'dbo'}.${row.name}`}
         actionRef={actionRef}
         headerTitle={t('codegen.table')}
         search={{ labelWidth: 'auto' }}
@@ -151,7 +176,11 @@ export default function CodegenPage() {
         pagination={{ pageSize: 10 }}
         request={async (params) => {
           const keyword = String(params.keyword ?? '').trim().toLowerCase();
-          const matched = tables.filter((item) => !keyword || item.name.toLowerCase().includes(keyword) || (item.description ?? '').toLowerCase().includes(keyword));
+          const matched = tables.filter((item) => {
+            const cat = item.category ?? 'custom';
+            if (category !== 'all' && cat !== category) return false;
+            return !keyword || item.name.toLowerCase().includes(keyword) || (item.description ?? '').toLowerCase().includes(keyword);
+          });
           const current = Number(params.current || 1);
           const pageSize = Number(params.pageSize || 10);
           const start = (current - 1) * pageSize;
@@ -159,13 +188,31 @@ export default function CodegenPage() {
         }}
         columns={[
           { title: t('common.keyword'), dataIndex: 'keyword', hideInTable: true },
+          {
+            title: t('codegen.category'),
+            dataIndex: 'category',
+            width: 130,
+            search: false,
+            render: (_, row) => {
+              const cat = row.category ?? 'custom';
+              const labelKey = cat === 'system'
+                ? 'codegen.catSystem'
+                : cat === 'workflow'
+                  ? 'codegen.catWorkflow'
+                  : cat === 'hangfire'
+                    ? 'codegen.catHangfire'
+                    : 'codegen.catCustom';
+              return <Tag color={categoryColor[cat]} style={{ marginInlineEnd: 0 }}>{t(labelKey)}</Tag>;
+            },
+          },
+          { title: t('codegen.schema'), dataIndex: 'schema', width: 100, search: false, render: (_, row) => row.schema || 'dbo' },
           { title: t('codegen.table'), dataIndex: 'name', search: false },
-          { title: t('codegen.title'), dataIndex: 'description', search: false },
+          { title: t('codegen.description'), dataIndex: 'description', search: false },
           {
             title: t('common.actions'),
             valueType: 'option',
             width: 100,
-            render: (_, row) => can('dev:codegen:preview') || can('dev:codegen:generate')
+            render: (_, row) => (can('dev:codegen:preview') || can('dev:codegen:generate')) && (row.schema ?? 'dbo').toLowerCase() === 'dbo'
               ? [<Button key="config" type="link" size="small" onClick={() => void openConfig(row.name)}>{t('codegen.configure')}</Button>]
               : [],
           },

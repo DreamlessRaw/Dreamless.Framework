@@ -1,3 +1,4 @@
+using Dreamless.Infrastructure.Security;
 using Microsoft.Extensions.Hosting;
 
 namespace Dreamless.Infrastructure.Services;
@@ -20,7 +21,14 @@ public sealed class UserService(
     {
         var q = await Scoped();
         q = q.WhereIF(query.Status != null, u => u.Status == query.Status);
-        q = q.WhereIF(query.DeptId != null, u => u.DeptId == query.DeptId);
+        if (query.DeptId is long deptId)
+        {
+            var nodes = (await db.Queryable<SysDept>().ToListAsync())
+                .Select(d => new DeptNode(d.Id, d.ParentId))
+                .ToList();
+            var deptIds = DeptHierarchy.Descendants(nodes, deptId);
+            q = q.Where(u => u.DeptId != null && deptIds.Contains(u.DeptId.Value));
+        }
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             var keyword = query.Keyword.Trim();
@@ -294,6 +302,7 @@ public sealed class UserService(
                 Address = row.Address,
                 Email = row.Email,
                 Phone = row.Phone,
+                ExternalId = row.ExternalId,
                 Status = row.Status,
                 IsHostAdmin = row.IsHostAdmin,
                 Remark = row.Remark,
@@ -310,6 +319,10 @@ public sealed class UserService(
         var access = await fields.GetAsync(Page);
         fields.CopyEditable(dto, entity, access);
         entity.TenantId = current.TenantId;
+        if (dto.ExternalId != null)
+        {
+            entity.ExternalId = string.IsNullOrWhiteSpace(dto.ExternalId) ? null : dto.ExternalId.Trim();
+        }
     }
 
     private async Task EnsureNickName(string? nickName)

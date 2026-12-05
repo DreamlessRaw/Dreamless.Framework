@@ -4,7 +4,6 @@ using Dreamless.Application.Dtos;
 using Dreamless.WebApi.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Hosting;
 
 namespace Dreamless.WebApi.Controllers;
 
@@ -35,7 +34,7 @@ public class AuthController(IAuthService auth) : ControllerBase
     public Task<AccountProfileDto> UpdateProfile([FromBody] UpdateProfileRequest request) => auth.UpdateProfileAsync(request);
 
     [HttpPost("avatar")]
-    public async Task<IActionResult> Avatar(IFormFile file)
+    public async Task<IActionResult> Avatar(IFormFile? file)
     {
         if (file == null || file.Length == 0)
         {
@@ -253,7 +252,7 @@ public class ConfigsController(IConfigService service) : ControllerBase
 
     [HttpPost("logo")]
     [HasPermission(Permissions.ConfigEdit)]
-    public async Task<IActionResult> Logo(IFormFile file)
+    public async Task<IActionResult> Logo(IFormFile? file)
     {
         if (file == null || file.Length == 0)
         {
@@ -315,7 +314,7 @@ public class UsersController(IUserService service) : ControllerBase
 
     [HttpPost("avatar")]
     [HasPermission(Permissions.UserEdit)]
-    public async Task<IActionResult> Avatar(IFormFile file)
+    public async Task<IActionResult> Avatar(IFormFile? file)
     {
         if (file == null || file.Length == 0)
         {

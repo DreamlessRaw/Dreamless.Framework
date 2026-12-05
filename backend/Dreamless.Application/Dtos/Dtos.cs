@@ -285,6 +285,8 @@ public class DeptSaveDto
 
     public string? Phone { get; set; }
 
+    public string? ExternalId { get; set; }
+
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 
     public string? Remark { get; set; }
@@ -357,6 +359,8 @@ public class DeptTreeDto
     public string? Leader { get; set; }
 
     public string? Phone { get; set; }
+
+    public string? ExternalId { get; set; }
 
     public CommonStatus Status { get; set; }
 
@@ -523,6 +527,8 @@ public class SiteConfigDto
 
     public string? SiteLogo { get; set; }
 
+    public string? SiteFavicon { get; set; }
+
     public string? Copyright { get; set; }
 }
 
@@ -587,6 +593,9 @@ public class UserListDto
     [ExporterHeader(DisplayName = "field.system.user.phone")]
     public string? Phone { get; set; }
 
+    [ExporterHeader(IsIgnore = true)]
+    public string? ExternalId { get; set; }
+
     [ExporterHeader(DisplayName = "field.system.user.status")]
     public CommonStatus Status { get; set; }
 
@@ -636,6 +645,8 @@ public class UserSaveDto
     public string? Email { get; set; }
 
     public string? Phone { get; set; }
+
+    public string? ExternalId { get; set; }
 
     public CommonStatus Status { get; set; } = CommonStatus.Enabled;
 
@@ -1032,7 +1043,11 @@ public class FieldPageDto
 
 public class TableInfoDto
 {
+    public string Schema { get; set; } = "dbo";
+
     public string Name { get; set; } = string.Empty;
+
+    public string Category { get; set; } = "custom";
 
     public string? Description { get; set; }
 }

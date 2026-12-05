@@ -5,6 +5,7 @@ export type SiteConfig = {
   siteName: string;
   siteSubtitle: string;
   siteLogo?: string | null;
+  siteFavicon?: string | null;
   copyright?: string | null;
 };
 
@@ -16,6 +17,7 @@ const defaultSiteConfig: SiteConfig = {
   siteName: 'Dreamless',
   siteSubtitle: '',
   siteLogo: null,
+  siteFavicon: null,
   copyright: null,
 };
 
@@ -37,6 +39,7 @@ export function SiteConfigProvider({ children }: { children: ReactNode }) {
         siteName: response.data.siteName || 'Dreamless',
         siteSubtitle: response.data.siteSubtitle || '',
         siteLogo: response.data.siteLogo || null,
+        siteFavicon: response.data.siteFavicon || null,
         copyright: response.data.copyright || null,
       });
     } catch {
@@ -56,6 +59,20 @@ export function SiteConfigProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.title = config.siteName || 'Dreamless';
   }, [config.siteName]);
+
+  useEffect(() => {
+    const id = 'dreamless-favicon';
+    const existing = document.getElementById(id) as HTMLLinkElement | null;
+    if (!config.siteFavicon) {
+      existing?.remove();
+      return;
+    }
+    const link = existing ?? document.createElement('link');
+    link.id = id;
+    link.rel = 'icon';
+    link.href = config.siteFavicon;
+    if (!existing) document.head.appendChild(link);
+  }, [config.siteFavicon]);
 
   return (
     <SiteConfigContext.Provider value={{ ...config, reloadSiteConfig }}>

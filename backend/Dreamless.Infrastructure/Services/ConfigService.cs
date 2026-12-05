@@ -204,12 +204,14 @@ public sealed class ConfigService(
         var siteName = map.GetValueOrDefault(SystemConfigKeys.SiteName)?.Trim();
         var siteSubtitle = map.GetValueOrDefault(SystemConfigKeys.SiteSubtitle)?.Trim();
         var siteLogo = map.GetValueOrDefault(SystemConfigKeys.SiteLogo)?.Trim();
+        var siteFavicon = map.GetValueOrDefault(SystemConfigKeys.SiteFavicon)?.Trim();
         var copyright = map.GetValueOrDefault(SystemConfigKeys.Copyright)?.Trim();
         return new SiteConfigDto
         {
             SiteName = string.IsNullOrWhiteSpace(siteName) ? "Dreamless" : siteName,
             SiteSubtitle = siteSubtitle ?? string.Empty,
             SiteLogo = string.IsNullOrWhiteSpace(siteLogo) ? null : siteLogo,
+            SiteFavicon = string.IsNullOrWhiteSpace(siteFavicon) ? null : siteFavicon,
             Copyright = string.IsNullOrWhiteSpace(copyright) ? null : copyright
         };
     }

@@ -252,6 +252,7 @@ public static class SystemConfigKeys
     public const string SiteName = "site.name";
     public const string SiteSubtitle = "site.subtitle";
     public const string SiteLogo = "site.logo";
+    public const string SiteFavicon = "site.favicon";
     public const string DefaultPassword = "user.defaultPassword";
     public const string Copyright = "system.copyright";
 }

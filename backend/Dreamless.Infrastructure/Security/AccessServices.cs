@@ -209,7 +209,7 @@ public sealed class DataScopeService(ISqlSugarClient db, ICurrentUser current) :
                 case DataScope.DeptAndChild:
                     if (current.DeptId is long root)
                     {
-                        foreach (var id in Descendants(nodes, root))
+                        foreach (var id in DeptHierarchy.Descendants(nodes, root))
                         {
                             deptIds.Add(id);
                         }
@@ -251,9 +251,16 @@ public sealed class DataScopeService(ISqlSugarClient db, ICurrentUser current) :
         }
     }
 
-    private static IEnumerable<long> Descendants(List<DeptNode> nodes, long root)
+}
+
+internal sealed record DeptNode(long Id, long ParentId);
+
+internal static class DeptHierarchy
+{
+    public static List<long> Descendants(List<DeptNode> nodes, long root)
     {
         var children = nodes.GroupBy(x => x.ParentId).ToDictionary(g => g.Key, g => g.Select(x => x.Id).ToList());
+        var result = new List<long>();
         var queue = new Queue<long>();
         var seen = new HashSet<long>();
         queue.Enqueue(root);
@@ -265,7 +272,7 @@ public sealed class DataScopeService(ISqlSugarClient db, ICurrentUser current) :
                 continue;
             }
 
-            yield return id;
+            result.Add(id);
             if (children.TryGetValue(id, out var kids))
             {
                 foreach (var kid in kids)
@@ -274,9 +281,9 @@ public sealed class DataScopeService(ISqlSugarClient db, ICurrentUser current) :
                 }
             }
         }
-    }
 
-    private sealed record DeptNode(long Id, long ParentId);
+        return result;
+    }
 }
 
 public sealed class LocalizationService(ISqlSugarClient db, ICurrentUser current, IMemoryCache cache) : ILocalizationService

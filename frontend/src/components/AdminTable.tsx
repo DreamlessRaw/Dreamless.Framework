@@ -1,7 +1,7 @@
 import { CaretDownOutlined, CaretUpOutlined } from '@ant-design/icons';
 import { DrawerForm, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components';
 import { App, Button, InputNumber, Popconfirm, Select, Space, Switch, Tag, Upload } from 'antd';
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type ThHTMLAttributes } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Key, type ReactNode, type Ref, type ThHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
@@ -49,7 +49,7 @@ function ResizableHeaderCell({ resizeField, resizeTitle, onResizeStart, onResize
 
 const TABLE_COMPONENTS = { header: { cell: ResizableHeaderCell } };
 
-export type AdminTableRef = { reload: () => void };
+export type AdminTableRef = { reload: (resetPageIndex?: boolean) => void };
 
 export type TableAction = {
   key: string;
@@ -68,12 +68,14 @@ type Props = {
   permissions?: { create?: string; edit?: string; delete?: string; import?: string; export?: string };
   importUrl?: string;
   exportUrl?: string;
+  exportParams?: Record<string, unknown>;
   templateUrl?: string;
   onCreate?: () => void;
   onEdit?: (row: Record<string, unknown>) => void;
   onDelete?: (row: Record<string, unknown>) => Promise<void> | void;
   actions?: TableAction[];
   pagination?: false;
+  defaultExpandAll?: boolean;
   rowKey?: string;
   actionRef?: Ref<AdminTableRef>;
   onRowClick?: (row: Record<string, unknown>) => void;
@@ -97,8 +99,10 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
   const [resizingWidths, setResizingWidths] = useState<Record<string, number>>({});
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<ColumnMeta[]>([]);
+  const [expandedRowKeys, setExpandedRowKeys] = useState<Key[]>([]);
+  const knownParentKeysRef = useRef<Set<Key>>(new Set());
 
-  const tableApi = { reload: () => tableRef.current?.reload() };
+  const tableApi = { reload: (resetPageIndex?: boolean) => tableRef.current?.reload(resetPageIndex) };
   useImperativeHandle(ref, () => tableApi);
   useEffect(() => {
     if (props.actionRef && typeof props.actionRef !== 'function') {
@@ -299,6 +303,7 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
         scroll={{ x: 'max-content' }}
         dateFormatter="string"
         pagination={props.pagination === false ? false : { defaultPageSize: 20 }}
+        expandable={props.defaultExpandAll ? { expandedRowKeys, onExpandedRowsChange: (keys) => setExpandedRowKeys([...keys]) } : undefined}
         rowClassName={(row) => props.activeRowKey != null && row.id === props.activeRowKey ? 'row-active' : ''}
         onRow={props.onRowClick ? (row) => ({
           style: { cursor: 'pointer' },
@@ -323,6 +328,22 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
           const items = props.pagination === false
             ? sortTree(filterTree(data.items, filters, typeof keyword === 'string' ? keyword : ''), sortsRef.current)
             : data.items;
+          if (props.defaultExpandAll) {
+            const rowKey = props.rowKey || 'id';
+            const parentKeys = collectExpandableKeys(items, rowKey);
+            const hasSearch = Object.keys(filters).length > 0 || (typeof keyword === 'string' && keyword.trim().length > 0);
+            const addedKeys = hasSearch
+              ? parentKeys
+              : parentKeys.filter((key) => !knownParentKeysRef.current.has(key));
+            for (const key of parentKeys) knownParentKeysRef.current.add(key);
+            if (addedKeys.length > 0) {
+              setExpandedRowKeys((currentKeys) => {
+                const nextSet = new Set(currentKeys);
+                for (const key of addedKeys) nextSet.add(key);
+                return nextSet.size === currentKeys.length ? currentKeys : [...nextSet];
+              });
+            }
+          }
           return { data: items, total: props.pagination === false ? items.length : data.total, success: true };
         }}
         toolBarRender={() => [
@@ -351,7 +372,7 @@ const AdminTable = forwardRef<AdminTableRef, Props>(function AdminTable(props, r
               <Button>{t('common.import')}</Button>
             </Upload>
           ) : null,
-          props.exportUrl && can(props.permissions?.export) ? <Button key="export" onClick={() => download(props.exportUrl!, `${props.pageCode}.xlsx`)}>{t('common.export')}</Button> : null,
+          props.exportUrl && can(props.permissions?.export) ? <Button key="export" onClick={() => download(props.exportUrl!, `${props.pageCode}.xlsx`, props.exportParams)}>{t('common.export')}</Button> : null,
           props.onCreate && can(props.permissions?.create) ? <Button key="create" type="primary" onClick={props.onCreate}>{t('common.create')}</Button> : null,
         ]}
       />
@@ -471,6 +492,21 @@ function searchValueType(column: ColumnMeta): 'text' | 'select' | 'digit' | 'dat
   return 'text';
 }
 
+function collectExpandableKeys(items: unknown[], rowKey: string): Key[] {
+  const keys: Key[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const children = Array.isArray(row.children) ? row.children : undefined;
+    if (children?.length) {
+      const key = row[rowKey];
+      if (typeof key === 'string' || typeof key === 'number') keys.push(key);
+      keys.push(...collectExpandableKeys(children, rowKey));
+    }
+  }
+  return keys;
+}
+
 function collectFilters(rest: Record<string, unknown>) {
   const filters: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(rest)) {
@@ -584,6 +620,12 @@ function compareValue(left: unknown, right: unknown) {
   return String(left).localeCompare(String(right), 'zh-CN', { numeric: true, sensitivity: 'base' });
 }
 
+const STATUS_TAG_COLORS: Record<string, Record<string, string>> = {
+  status: { Enabled: 'success', Disabled: 'error' },
+  approvalStatus: { Running: 'processing', Approved: 'success', Rejected: 'error', Cancelled: 'default' },
+  approvalTaskStatus: { Pending: 'processing', Approved: 'success', Rejected: 'error', Skipped: 'default' },
+};
+
 function renderCell(column: ColumnMeta, value: unknown, yes: string, no: string) {
   if (value == null || value === '') return '-';
   if (column.valueType === 'image') {
@@ -592,10 +634,9 @@ function renderCell(column: ColumnMeta, value: unknown, yes: string, no: string)
   if (column.dictCode === 'bool') return value === true || value === 'true' ? yes : no;
   const matched = column.options?.find((option) => option.value === String(value));
   const label = matched ? matched.label : String(value);
-  if (column.dictCode === 'status') {
-    const str = String(value);
-    if (str === 'Enabled') return <Tag color="success" style={{ marginInlineEnd: 0 }}>{label}</Tag>;
-    if (str === 'Disabled') return <Tag color="error" style={{ marginInlineEnd: 0 }}>{label}</Tag>;
+  const tagColor = column.dictCode ? STATUS_TAG_COLORS[column.dictCode]?.[String(value)] : undefined;
+  if (tagColor) {
+    return <Tag color={tagColor} style={{ marginInlineEnd: 0 }}>{label}</Tag>;
   }
   if (matched) return matched.label;
   if (column.valueType === 'date') return String(value).slice(0, 10);

@@ -15,6 +15,10 @@ globs: "**/frontend/src/**/*.ts, **/frontend/src/**/*.tsx"
 - 新建默认值包含 `status: 'Enabled'`。保存后提示 `t('common.saved')`，关闭弹窗并 `actionRef.current?.reload()`。
 - 界面文案用 `useTranslation()`。列名不要写进 `locales/*.json`。
 - 菜单能打开页面即可，不要在 `App.tsx` 增加管理页路由。
+- 树形表格（如部门）使用 `<AdminTable pagination={false} defaultExpandAll ... />`；树形选择器 `ProFormTreeSelect` 加 `treeDefaultExpandAll: true`，`<Tree>` 加 `defaultExpandAll`。
+- 图标选择与展示统一使用 `IconPicker` 与 `@/components/icons` 的 `renderIcon()`（支持 Ant Design 图标与 `frontend/src/assets/iconfont/`）。
+- 状态和审批状态字段只要配置了字典码（`status`、`approvalStatus`、`approvalTaskStatus`），`AdminTable` 会自动渲染彩色 `<Tag>`，无需在页面重复写列渲染。
+- 左右分栏页面（如用户管理、字典管理）在 `styles.css` 中使用 CSS Grid，右侧列表列宽设为 `minmax(0, 1fr)` 并提供 `@media (max-width: 960px)` 单列回退；右侧表格通过 `ref.reload(true)` 联动刷新，不要靠切换 `key` 反复卸载重挂。
 
 ```tsx
 <AdminTable
