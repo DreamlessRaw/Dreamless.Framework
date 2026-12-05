@@ -87,6 +87,7 @@ function LayoutBody() {
             <Dropdown
               menu={{
                 items: [
+                  { key: 'profile', label: t('profile.title'), onClick: () => navigate('/profile') },
                   { key: 'password', label: t('common.password'), onClick: () => setPasswordOpen(true) },
                   { key: 'logout', label: t('common.logout'), onClick: async () => { await logout(); navigate('/login'); } },
                 ],

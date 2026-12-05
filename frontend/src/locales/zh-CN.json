@@ -221,5 +221,29 @@
     "title": "系统配置",
     "uploadLogo": "上传 Logo",
     "clearLogo": "清除"
+  },
+  "profile": {
+    "title": "个人资料",
+    "basic": "基本资料",
+    "changeAvatar": "更换头像",
+    "avatarUploaded": "头像已上传，点击保存后生效",
+    "tenant": "所属租户",
+    "dept": "所属部门",
+    "position": "职位",
+    "employeeNo": "工号",
+    "hireDate": "入职日期",
+    "roles": "角色",
+    "nickName": "姓名",
+    "gender": "性别",
+    "genderMale": "男",
+    "genderFemale": "女",
+    "genderUnknown": "未知",
+    "phone": "手机",
+    "email": "邮箱",
+    "birthday": "生日",
+    "address": "地址",
+    "remark": "个人简介",
+    "confirmPassword": "确认新密码",
+    "passwordMismatch": "两次输入的新密码不一致"
   }
 }

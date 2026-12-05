@@ -1,4 +1,5 @@
 using Dreamless.Infrastructure.Identity;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Dreamless.Infrastructure.Services;
@@ -11,7 +12,8 @@ public sealed class AuthService(
     IOptions<JwtOptions> jwtOptions,
     IPermissionService permissions,
     IMenuService menus,
-    ILocalizationService l10n) : IAuthService
+    ILocalizationService l10n,
+    IHostEnvironment environment) : IAuthService
 {
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
@@ -69,6 +71,82 @@ public sealed class AuthService(
             ?? throw new BusinessException(await l10n.T("error.unauthorized", "未登录或登录已过期"), 401);
         var tenant = await db.Queryable<SysTenant>().FirstAsync(t => t.Id == user.TenantId);
         return await BuildProfile(user, tenant);
+    }
+
+    public async Task<AccountProfileDto> AccountAsync()
+    {
+        var user = await db.Queryable<SysUser>().FirstAsync(u => u.Id == current.UserId)
+            ?? throw new BusinessException(await l10n.T("error.unauthorized", "未登录或登录已过期"), 401);
+        return await BuildAccount(user);
+    }
+
+    public async Task<AccountProfileDto> UpdateProfileAsync(UpdateProfileRequest request)
+    {
+        var user = await db.Queryable<SysUser>().FirstAsync(u => u.Id == current.UserId)
+            ?? throw new BusinessException(await l10n.T("error.unauthorized", "未登录或登录已过期"), 401);
+        var nickName = request.NickName?.Trim() ?? string.Empty;
+        if (nickName.Length is < 1 or > 64)
+        {
+            throw new BusinessException(await l10n.T("error.user.name", "姓名不能为空"));
+        }
+
+        user.NickName = nickName;
+        user.Avatar = string.IsNullOrWhiteSpace(request.Avatar) ? null : request.Avatar.Trim();
+        user.Gender = string.IsNullOrWhiteSpace(request.Gender) ? null : request.Gender.Trim();
+        user.Birthday = request.Birthday?.Date;
+        user.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+        user.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+        user.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        user.Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim();
+        await db.Updateable(user)
+            .UpdateColumns(u => new
+            {
+                u.NickName,
+                u.Avatar,
+                u.Gender,
+                u.Birthday,
+                u.Address,
+                u.Email,
+                u.Phone,
+                u.Remark,
+                u.UpdateTime,
+                u.UpdateUserId
+            })
+            .ExecuteCommandAsync();
+        return await BuildAccount(user);
+    }
+
+    public Task<string> SaveAvatarAsync(Stream stream, string fileName, string? contentType) =>
+        MediaStorage.SaveImageAsync(environment, l10n, "avatars", stream, fileName, contentType, sizeErrorFallback: "头像不能超过 2MB");
+
+    private async Task<AccountProfileDto> BuildAccount(SysUser user)
+    {
+        var tenant = await db.Queryable<SysTenant>().FirstAsync(t => t.Id == user.TenantId);
+        var dept = user.DeptId == null ? null : await db.Queryable<SysDept>().FirstAsync(d => d.Id == user.DeptId.Value);
+        var position = user.PositionId == null ? null : await db.Queryable<SysPosition>().FirstAsync(p => p.Id == user.PositionId.Value);
+        var roleIds = await db.Queryable<SysUserRole>().Where(x => x.UserId == user.Id).Select(x => x.RoleId).ToListAsync();
+        var roleNames = roleIds.Count == 0
+            ? []
+            : await db.Queryable<SysRole>().Where(r => roleIds.Contains(r.Id) && r.Status == CommonStatus.Enabled).Select(r => r.Name).ToListAsync();
+        return new AccountProfileDto
+        {
+            Id = user.Id,
+            UserName = user.UserName,
+            NickName = user.NickName,
+            TenantName = tenant?.Name ?? string.Empty,
+            DeptName = dept?.Name,
+            PositionName = position?.Name,
+            RoleNames = roleNames,
+            Avatar = user.Avatar,
+            EmployeeNo = user.EmployeeNo,
+            Gender = user.Gender,
+            Birthday = user.Birthday,
+            HireDate = user.HireDate,
+            Address = user.Address,
+            Email = user.Email,
+            Phone = user.Phone,
+            Remark = user.Remark
+        };
     }
 
     public async Task ChangePasswordAsync(ChangePasswordRequest request)

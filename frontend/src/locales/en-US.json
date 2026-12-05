@@ -221,5 +221,29 @@
     "title": "Settings",
     "uploadLogo": "Upload Logo",
     "clearLogo": "Clear"
+  },
+  "profile": {
+    "title": "Profile",
+    "basic": "Basic info",
+    "changeAvatar": "Change avatar",
+    "avatarUploaded": "Avatar uploaded, click Save to apply",
+    "tenant": "Tenant",
+    "dept": "Department",
+    "position": "Position",
+    "employeeNo": "Employee No.",
+    "hireDate": "Hire date",
+    "roles": "Roles",
+    "nickName": "Name",
+    "gender": "Gender",
+    "genderMale": "Male",
+    "genderFemale": "Female",
+    "genderUnknown": "Unknown",
+    "phone": "Phone",
+    "email": "Email",
+    "birthday": "Birthday",
+    "address": "Address",
+    "remark": "Bio",
+    "confirmPassword": "Confirm password",
+    "passwordMismatch": "Passwords do not match"
   }
 }

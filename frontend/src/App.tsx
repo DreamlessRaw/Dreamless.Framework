@@ -5,6 +5,7 @@ import { flattenMenus, useAuth } from '@/auth/AuthContext';
 import BasicLayout from '@/layouts/BasicLayout';
 import LoginPage from '@/pages/login';
 import NotFoundPage from '@/pages/exception/not-found';
+import ProfilePage from '@/pages/profile';
 
 const pages = import.meta.glob('./pages/**/*.tsx', { eager: true }) as Record<string, { default: ComponentType }>;
 
@@ -30,6 +31,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
+        <Route path="/profile" element={<ProfilePage />} />
         <Route path="*" element={<DynamicPage />} />
       </Route>
     </Routes>

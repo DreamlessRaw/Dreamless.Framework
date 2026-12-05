@@ -9,24 +9,44 @@ using Microsoft.Extensions.Hosting;
 namespace Dreamless.WebApi.Controllers;
 
 [ApiController]
-[AllowAnonymous]
+[Authorize]
 [Route("api/auth")]
 public class AuthController(IAuthService auth) : ControllerBase
 {
+    [AllowAnonymous]
     [HttpPost("login")]
     public Task<LoginResponse> Login([FromBody] LoginRequest request) => auth.LoginAsync(request);
 
+    [AllowAnonymous]
     [HttpPost("refresh")]
     public Task<LoginResponse> Refresh([FromBody] RefreshRequest request) => auth.RefreshAsync(request.RefreshToken);
 
+    [AllowAnonymous]
     [HttpPost("logout")]
     public Task Logout([FromBody] RefreshRequest? request) => auth.LogoutAsync(request?.RefreshToken);
 
-    [Authorize]
     [HttpGet("profile")]
     public Task<ProfileDto> Profile() => auth.ProfileAsync();
 
-    [Authorize]
+    [HttpGet("account")]
+    public Task<AccountProfileDto> Account() => auth.AccountAsync();
+
+    [HttpPut("profile")]
+    public Task<AccountProfileDto> UpdateProfile([FromBody] UpdateProfileRequest request) => auth.UpdateProfileAsync(request);
+
+    [HttpPost("avatar")]
+    public async Task<IActionResult> Avatar(IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { message = "请选择头像文件" });
+        }
+
+        await using var stream = file.OpenReadStream();
+        var url = await auth.SaveAvatarAsync(stream, file.FileName, file.ContentType);
+        return Ok(new { url });
+    }
+
     [HttpPut("password")]
     public Task Password([FromBody] ChangePasswordRequest request) => auth.ChangePasswordAsync(request);
 }

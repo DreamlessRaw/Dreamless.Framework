@@ -99,30 +99,8 @@ public sealed class ConfigService(
         await db.Updateable(entity).UpdateColumns(c => new { c.IsDeleted, c.UpdateTime, c.UpdateUserId }).ExecuteCommandAsync();
     }
 
-    public async Task<string> SaveLogoAsync(Stream stream, string fileName, string? contentType)
-    {
-        var extension = Path.GetExtension(fileName).ToLowerInvariant();
-        var allowed = new HashSet<string> { ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico" };
-        if (!allowed.Contains(extension) || (contentType is not null && !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && contentType != "application/octet-stream"))
-        {
-            throw new BusinessException(await l10n.T("error.avatar.type", "请上传图片文件"));
-        }
-
-        var directory = Path.Combine(environment.ContentRootPath, "App_Data", "logos");
-        Directory.CreateDirectory(directory);
-        var stored = $"{Guid.NewGuid():N}{extension}";
-        var path = Path.Combine(directory, stored);
-        await using var output = File.Create(path);
-        await stream.CopyToAsync(output);
-        if (output.Length > 2 * 1024 * 1024)
-        {
-            output.Close();
-            File.Delete(path);
-            throw new BusinessException(await l10n.T("error.config.logoSize", "Logo 图片不能超过 2MB"));
-        }
-
-        return $"/api/files/logos/{stored}";
-    }
+    public Task<string> SaveLogoAsync(Stream stream, string fileName, string? contentType) =>
+        MediaStorage.SaveImageAsync(environment, l10n, "logos", stream, fileName, contentType, allowIco: true, sizeErrorKey: "error.config.logoSize", sizeErrorFallback: "Logo 图片不能超过 2MB");
 
     public async Task<SiteConfigDto> GetPublicSiteAsync(string? tenantCode)
     {

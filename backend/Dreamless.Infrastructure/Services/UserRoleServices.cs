@@ -389,30 +389,8 @@ public sealed class UserService(
         }
     }
 
-    public async Task<string> SaveAvatarAsync(Stream stream, string fileName, string? contentType)
-    {
-        var extension = Path.GetExtension(fileName).ToLowerInvariant();
-        var allowed = new HashSet<string> { ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg" };
-        if (!allowed.Contains(extension) || contentType is not null && !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && contentType != "application/octet-stream")
-        {
-            throw new BusinessException(await l10n.T("error.avatar.type", "请上传图片文件"));
-        }
-
-        var directory = Path.Combine(environment.ContentRootPath, "App_Data", "avatars");
-        Directory.CreateDirectory(directory);
-        var stored = $"{Guid.NewGuid():N}{extension}";
-        var path = Path.Combine(directory, stored);
-        await using var output = File.Create(path);
-        await stream.CopyToAsync(output);
-        if (output.Length > 2 * 1024 * 1024)
-        {
-            output.Close();
-            File.Delete(path);
-            throw new BusinessException(await l10n.T("error.avatar.size", "头像不能超过 2MB"));
-        }
-
-        return $"/api/files/avatars/{stored}";
-    }
+    public Task<string> SaveAvatarAsync(Stream stream, string fileName, string? contentType) =>
+        MediaStorage.SaveImageAsync(environment, l10n, "avatars", stream, fileName, contentType, sizeErrorFallback: "头像不能超过 2MB");
 
     private static string? ParseGender(string? value) => value?.Trim() switch
     {

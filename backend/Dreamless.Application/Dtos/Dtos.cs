@@ -71,6 +71,61 @@ public class ProfileDto
     public List<MenuNodeDto> Menus { get; set; } = [];
 }
 
+public class AccountProfileDto
+{
+    public long Id { get; set; }
+
+    public string UserName { get; set; } = string.Empty;
+
+    public string NickName { get; set; } = string.Empty;
+
+    public string TenantName { get; set; } = string.Empty;
+
+    public string? DeptName { get; set; }
+
+    public string? PositionName { get; set; }
+
+    public List<string> RoleNames { get; set; } = [];
+
+    public string? Avatar { get; set; }
+
+    public string? EmployeeNo { get; set; }
+
+    public string? Gender { get; set; }
+
+    public DateTime? Birthday { get; set; }
+
+    public DateTime? HireDate { get; set; }
+
+    public string? Address { get; set; }
+
+    public string? Email { get; set; }
+
+    public string? Phone { get; set; }
+
+    public string? Remark { get; set; }
+}
+
+public class UpdateProfileRequest
+{
+    [Required]
+    public string NickName { get; set; } = string.Empty;
+
+    public string? Avatar { get; set; }
+
+    public string? Gender { get; set; }
+
+    public DateTime? Birthday { get; set; }
+
+    public string? Address { get; set; }
+
+    public string? Email { get; set; }
+
+    public string? Phone { get; set; }
+
+    public string? Remark { get; set; }
+}
+
 public class MenuNodeDto
 {
     public long Id { get; set; }

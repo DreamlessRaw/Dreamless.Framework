@@ -23,6 +23,12 @@ public interface IAuthService : IAppService
 
     Task<ProfileDto> ProfileAsync();
 
+    Task<AccountProfileDto> AccountAsync();
+
+    Task<AccountProfileDto> UpdateProfileAsync(UpdateProfileRequest request);
+
+    Task<string> SaveAvatarAsync(Stream stream, string fileName, string? contentType);
+
     Task ChangePasswordAsync(ChangePasswordRequest request);
 }
 
